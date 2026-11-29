@@ -1,0 +1,11 @@
+{
+  "name": "mmc_calendar",
+  "version": "1.0.0",
+  "description": "秒秒测日历：按频道号返回官方当天的日历图",
+  "author": "eInkViews",
+  "min_framework_version": "1.0.0",
+  "dependencies": {
+    "plugins": [],
+    "python": []
+  }
+}

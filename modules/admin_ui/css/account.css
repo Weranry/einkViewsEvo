@@ -1,0 +1,146 @@
+
+/* ============ 「我的」页共用卡片（用户控制台 / 管理面板「我的」分页） ============ */
+/* 宽度不在这里收窄：管理面板其余分页的主体是 main{max-width:1280px}，单独给「我的」页
+   设 900px 会让它的卡片比别的分页窄一截。用户控制台的 main 同样是 1280px，两端一致 */
+/* 账号信息：一行 label: value 平铺。这里**不要**用 .grid/.stat —— 那是带 ring 的小方块，
+   套在卡片里就成了「卡片内套卡片」 */
+.idline{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px 40px;font-size:14px}
+.idline>span{color:var(--fg3)}
+.idline b{margin-left:8px;font-weight:500;color:var(--fg)}
+.idline b.num{font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px}
+.stat{padding:16px 24px;border-radius:var(--r-md);box-shadow:var(--ring)}
+.stat .k{font-size:12px;color:var(--fg2);margin-bottom:8px}
+/* 数值用等宽数字对齐即可：整行改等宽字体会让「不限」「1000 次 / 每月」这类中文混排露出字体切换痕迹 */
+.stat .v{font-size:20px;font-weight:600;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+/* 我的权限：大卡片里放小卡片，行列由容器宽度自动决定（auto-fill）；
+   每张小卡只有圆点 + 名称，绿点启用、灰点禁用，长名称省略号 + 悬停看全称。
+   min-height 按三行（3×40 + 2×8）预留，最后一页条数少时翻页器不会往上跳 */
+.perm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;
+  min-height:136px;align-content:start}
+.perm-card{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;min-width:0;height:40px;padding:0 12px;
+  border-radius:var(--r-sm);background:var(--soft,#f2f2f2);font-size:14px}
+.perm-card .name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.perm-card .perm-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:var(--green)}
+.perm-card.off{color:var(--fg3)}
+.perm-card.off .perm-dot{background:var(--faint)}
+.perm-empty{padding:12px 0;font-size:12px;color:var(--fg3)}
+.sub{font-size:12px;color:var(--fg2);margin-bottom:8px}
+/* 行内表单：输入框占满剩余宽度，按钮取内容宽；密码框外面多包一层 .pw（可见切换） */
+.apply-row{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;align-items:center}
+.apply-row.cols{grid-template-columns:repeat(3,minmax(0,1fr)) max-content}
+.apply-row .input,.apply-row .pw>.input{width:100%}
+.apply-row .input{margin-bottom:0}
+.apply-row>.pw{min-width:0}
+.apply-row>.btn{justify-self:end}
+/* 卡片体内相邻区块的间距统一在这里给，页面标记里不再写内联 margin-top */
+.grid+.grid,.grid+.apply-row{margin-top:16px}
+@media (max-width:640px){.apply-row.cols{grid-template-columns:1fr}}
+
+/* ============ 分页切换（概览 / EVkey / 我的设备） ============
+   外观与面板的 .subtabs/.stab 同款（那对类只写在管理面板 CSS 里，用户控制台没有，
+   而 ACCOUNT_CARDS 两端共用，所以这里自带一份；两端各注入一次 ACCOUNT_CSS，仍只有这一份定义） */
+.acc-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.acc-tab{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 16px;border:0;border-radius:64px;font-size:14px;font-weight:500;color:var(--fg2);cursor:pointer;box-shadow:inset 0 0 0 1px var(--ds-gray-alpha-500);transition:all var(--motion-fast);background:var(--ds-background-100);white-space:nowrap;flex-shrink:0}
+.acc-tab:hover{color:var(--fg);background:var(--ds-gray-100)}
+.acc-tab.on{background:var(--ds-gray-1000);color:var(--ds-background-100);box-shadow:inset 0 0 0 1px var(--ds-gray-1000)}
+.acc-pane>.card:last-child{margin-bottom:0}
+
+/* ============ 我的设备：卡片墙 ============
+   卡片直接铺在分页里，不再有「管理设备」入口卡片与页内子视图；
+   卡片只放概览，点击后由 JS 打开设置弹窗看详细参数与渲染项 */
+/* 3 列响应式：断点与列数照访客导航页的先例（explore.html）。**不复用上面的 .grid**
+   ——那是 auto-fit 的统计小方块，列数由容器宽度决定，这里要的是固定 3 列 */
+.dev-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media (max-width:900px){.dev-grid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:560px){.dev-grid{grid-template-columns:1fr}}
+.dev-item{padding:16px;border-radius:var(--r-md);background:var(--ds-background-100);
+  box-shadow:var(--card-shadow);cursor:pointer;transition:box-shadow var(--motion-fast)}
+/* 悬停不铺灰底：卡片始终纯白，只把描边加深一档 */
+.dev-item:hover{box-shadow:inset 0 0 0 1px var(--ds-gray-alpha-600),var(--card-shadow)}
+.dev-item .t{display:flex;align-items:center;gap:8px;font-weight:500;margin-bottom:8px}
+.dev-item .t .dv-state{margin-left:auto;font-weight:400}
+/* 状态点 + 文字：绿=在线、红=超时、灰=离线，文字与点同色不同深浅，扫一眼就能分档 */
+.dv-state{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--fg2);white-space:nowrap}
+/* 分辨率 / 颜色 / 电量 / 下次刷新：窄卡片放不下时换行，而不是把整行撑出卡片 */
+.dev-item .m{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:12px;color:var(--fg2);line-height:1.7}
+/* 电量 / 信号用图形表达（电池、信号格），图形自带 title 提示 */
+.dev-item .ic,.dev-modal .ic{display:inline-flex;align-items:center;flex-shrink:0}
+.dev-meta{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+/* 渲染项「显示」：白底 + 描边，选中只加深描边，不铺灰底 */
+.dev-pin{display:inline-flex!important;align-items:center;gap:8px;margin:0!important;padding:4px 12px;
+  border-radius:64px;box-shadow:var(--ring);font-size:12px!important;font-weight:400!important;
+  color:var(--fg2)!important;cursor:pointer;white-space:nowrap;background:var(--ds-background-100)}
+.dev-pin:has(input:checked){color:var(--fg)!important;
+  box-shadow:inset 0 0 0 1px var(--ds-gray-alpha-700)}
+/* 两项及以上统一胶囊切换：整组只有描边，选中项白底浮起，全程不用灰底。
+   内层 label 必须显式 inline-flex：.dev-modal label 的 display:block 特异性更高，
+   不覆盖就会被压成上下堆叠的大胶囊 */
+.dev-switch{display:inline-flex;flex-wrap:nowrap;gap:4px;padding:4px;border-radius:64px;box-shadow:var(--ring)}
+.dev-switch .dev-switch-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;
+  min-width:32px;height:28px;padding:0 12px;margin:0;border:0;border-radius:64px;background:none;
+  color:var(--fg3);font-size:12px;line-height:1;cursor:pointer;white-space:nowrap}
+.dev-switch-btn:hover{color:var(--fg)}
+.dev-switch-btn.on{background:var(--ds-background-100);color:var(--fg);
+  box-shadow:inset 0 0 0 1px var(--ds-gray-alpha-700)}
+.dev-switch-btn input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.dev-switch-btn:has(input:checked){background:var(--ds-background-100);color:var(--fg);
+  box-shadow:inset 0 0 0 1px var(--ds-gray-alpha-700)}
+/* 开关（启用设备 / 渲染项启用）：白底描边轨道，开启后填前景色 */
+.dev-sw{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:400;
+  color:var(--fg2);cursor:pointer;user-select:none;white-space:nowrap}
+.dev-sw input{position:absolute;opacity:0;width:0;height:0}
+.dev-sw-track{display:block;width:34px;height:20px;border-radius:9999px;background:var(--ds-background-100);
+  box-shadow:inset 0 0 0 1px var(--ds-gray-alpha-700);position:relative;flex-shrink:0;
+  transition:background var(--motion-fast),box-shadow var(--motion-fast)}
+.dev-sw-track::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;
+  border-radius:50%;background:var(--fg3);transition:transform .18s,background .18s}
+.dev-sw input:checked+.dev-sw-track{background:var(--fg);box-shadow:inset 0 0 0 1px var(--fg)}
+.dev-sw input:checked+.dev-sw-track::after{transform:translateX(16px);background:var(--ds-background-100)}
+.dev-task{padding:16px;border-radius:var(--r-sm);box-shadow:var(--ring);margin-top:16px}
+.dev-task-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dev-task-hd .grow{flex:1 1 160px;min-width:0}
+.dev-task-hd .grow .input{margin-bottom:0}
+.dev-task .acts{display:flex;gap:8px;align-items:center}
+.dev-task .pick{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;align-items:start}
+@media (max-width:560px){.dev-task .pick{grid-template-columns:1fr}}
+/* 插件 / 路由带常显标签：只靠 placeholder 的话，选完值就不知道这栏是什么了 */
+.dev-task .pick label{display:block;margin:0!important;font-size:12px;color:var(--fg2)}
+.dev-task .pick .input{display:block;margin:8px 0 0}
+.dev-params{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+@media (max-width:560px){.dev-params{grid-template-columns:1fr}}
+.dev-param{display:flex!important;flex-direction:column;gap:8px;margin:0!important}
+.dev-param>span{font-size:12px;color:var(--fg3)}
+.dev-param .input{margin-bottom:0}
+/* 共享协作：属主一行一个已共享的账号（名字 + 解除），被共享方只有一行说明 */
+.dev-share-row{display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:var(--r-sm);box-shadow:var(--ring);margin-top:8px}
+.dev-share-row .grow{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ============ 设备设置弹窗 ============
+   页签直接复用账号页的 .acc-tabs/.acc-tab，字段复用 .modal label/.input，
+   这里只收窄弹窗宽度、补齐字段宽度与日志面板排版 */
+.dev-modal{width:min(720px,100%)}
+/* 管理面板的 .input 没有宽度（只给 .modal>.input 设过），标签里嵌的输入框会缩成一行字宽 */
+.dev-modal .input{width:100%}
+/* 「启用该设备」与渲染项里的开关：独立成行（块级 flex），与上一块固定 16px。
+   不能只写 inline-flex：行内盒的上下 margin 不参与行高，间距会看起来消失，
+   而且会和上一个行内切换器挤在同一行。width:max-content 让点击区只包住开关本身 */
+.dev-modal .dev-sw,.dev-task .dev-sw{display:flex;width:max-content;margin:16px 0 0}
+/* 设备弹窗内部的块间距只有这两个来源，不在 JS 里手写内联 margin */
+.dv-gap{margin-top:16px}
+.dv-gap-sm{margin-top:8px}
+.dev-modal .idline{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px}
+@media (max-width:560px){.dev-modal .idline{grid-template-columns:1fr}}
+/* 副标题里的电池 / 信号图标：与文字同一基线，不把行高顶开 */
+.dev-modal .modal-sub .ic{vertical-align:-1.5px;margin-right:4px}
+/* 只读参数与日志不用灰底：统一纯白面板 + 描边 */
+.dev-modal .panel{background:var(--ds-background-100);box-shadow:var(--ring)}
+/* 设备状态点：绿=在线、红=超时、灰=离线（只在设备界面覆盖，其他页面仍用蓝色） */
+.dev-item .dot-on,.dev-modal .dot-on{background:var(--green)}
+.dev-item .dot-error,.dev-modal .dot-error{background:var(--red)}
+.dev-item .dot-off,.dev-modal .dot-off{background:var(--fg3)}
+.dv-pane[hidden]{display:none}
+/* 页签与内容统一 16px：共享页第一块是输入行、刷新页第一块是小标题，都靠这里拿间距；
+   基础页第一块是字段标签，标签自带的上边距归零，避免变成 32px */
+.dev-modal .acc-tabs{margin-bottom:16px}
+.dev-modal .dv-pane>label:first-child{margin-top:0}

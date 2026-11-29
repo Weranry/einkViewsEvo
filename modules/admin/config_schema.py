@@ -1,0 +1,123 @@
+"""全局配置项的**唯一事实来源**。
+
+每一行定义「这个键存在」以及它的中文标签 / 说明 / 分类。三处消费方都从这里取：
+
+1. `modules/admin/config_routes.py` —— 面板渲染与导入导出的白名单（键集合 = 这里的键集合）；
+2. `modules/i18n/registry.py` —— `config.lbl.*` / `config.desc.*` 的中文文案直接由这里派生，
+   `catalog_zh.py` 不再重复一份（新增配置项只需改本文件 + 补英文翻译）；
+3. 英文翻译：`catalog_en.py` 里同名键；缺英文时 `t()` 回落到这里的中文。
+
+分类名本身是中文（前端拿它分组 / 排序 / 跳过，不能翻），取词时靠 `CATEGORY_SLUGS`
+换成 `config.cat.<slug>`，两种语言共用同一个 slug。
+"""
+
+CONFIG_LABELS = {
+    'DEFAULT_ROTATE':            {'label':'默认旋转角度','desc':'图片默认旋转角度（0/90/180/270）','category':'图像参数'},
+    'DEFAULT_INVERT':            {'label':'默认反色','desc':'True=反色显示, False=正常','category':'图像参数'},
+    'DEFAULT_JPEG_QUALITY':      {'label':'JPEG 质量','desc':'0-100，越高越清晰文件越大','category':'图像参数'},
+    'DEFAULT_WEBP_QUALITY':      {'label':'WebP 质量','desc':'0-100，越高越清晰文件越大','category':'图像参数'},
+    'DEFAULT_PNG_COMPRESS_LEVEL':{'label':'PNG 压缩等级','desc':'0-9，0=无压缩, 9=最高压缩','category':'图像参数'},
+    'DEFAULT_TIFF_COMPRESSION':  {'label':'TIFF 压缩方式','desc':'tiff_lzw / tiff_zlib / raw','category':'图像参数'},
+    'DEFAULT_IMAGE_FORMAT':      {'label':'默认输出格式','desc':'jpg / png / bmp / webp / tiff / gif','category':'图像参数'},
+    'IMAGE_FORMAT_BLACKLIST':    {'label':'输出格式黑名单','desc':'禁止生成的图片格式，节省恶意请求开销','category':'图像参数'},
+    'DEFAULT_TIMEZONE_OFFSET':   {'label':'默认时区偏移','desc':'小时，如中国=8，印度=5.5','category':'时区'},
+    'AUTH_ENABLE':               {'label':'启用鉴权','desc':'True=启用用户认证, False=跳过鉴权','category':'鉴权'},
+    'AUTH_WHITELIST':            {'label':'鉴权白名单','desc':'免鉴权的路径前缀列表','category':'鉴权'},
+    'EVKEY_APPROVAL_REQUIRED':   {'label':'EVkey 申请需审批','desc':'True=管理员审批后发放, False=自动批准','category':'鉴权'},
+    'CACHE_MAXSIZE':             {'label':'字体缓存条目','desc':'字体缓存（LRU，不过期）最多保留的字号条目数','category':'缓存'},
+    'RATE_LIMIT_ENABLE':         {'label':'启用限流','desc':'True=开启请求频率限制','category':'限流'},
+    'RATE_LIMIT_PER_MINUTE':     {'label':'每分钟最大请求','desc':'无用户组身份时的兜底：每个 EVkey 每分钟最多请求数','category':'限流'},
+    'RATE_LIMIT_PER_HOUR':       {'label':'每小时最大请求','desc':'无用户组身份时的兜底：每个 EVkey 每小时最多请求数','category':'限流'},
+    'RATE_LIMIT_WHITELIST':      {'label':'限流白名单','desc':'不参与限流的路径前缀','category':'限流'},
+    'RATE_LIMITER_STORE_MAXSIZE':{'label':'限流器存储上限','desc':'限流器内存中最多追踪的 EVkey 数','category':'限流'},
+    'MAX_REQUEST_BODY_MB':       {'label':'请求体大小上限','desc':'MB；单个请求体超过该大小直接返回 413，不再读进内存；0=不限。备份上传按自己的「备份上传上限」判定，不适用此项。仅本地部署生效（Vercel 由平台限制）','category':'限流'},
+    'MAX_CONCURRENT_RENDERS':    {'label':'最大并发渲染数','desc':'同时渲染视图的上限，CPU密集型；0 = 不限；用户组自身的并发设置优先级高于此项','category':'并发'},
+    'RENDER_SEMAPHORE_MAXSIZE':  {'label':'渲染信号量上限','desc':'内存中最多缓存的账号并发信号量数，超出按最久未用淘汰；0 = 不限','category':'并发'},
+    'RENDER_SLOW_MS':            {'label':'渲染慢阈值','desc':'单次渲染超过该毫秒数时健康检查给出告警','category':'并发'},
+    'DB_READ_POOL_SIZE':         {'label':'只读连接池上限','desc':'只读查询的并发连接数；0 = 不限。写仍为单连接 + 全局锁，此项只影响读查询的并发度','category':'并发'},
+    'STATS_FLUSH_INTERVAL':      {'label':'统计刷入间隔','desc':'统计数据写入数据库的间隔秒数','category':'统计'},
+    'LOG_QUEUE_MAXSIZE':         {'label':'日志队列上限','desc':'内存中排队等待写入的日志条目数','category':'统计'},
+    'REQUEST_LOG_RETENTION_DAYS':{'label':'日志保留天数','desc':'超过天数的日志自动清理','category':'统计'},
+    'REQUEST_LOG_MAX_ROWS':      {'label':'日志栈深度','desc':'日志表最大条数，超出淘汰最旧记录（0=不限）','category':'统计'},
+    'LOG_CLEANUP_CYCLES':        {'label':'日志清理周期','desc':'STATS_FLUSH_INTERVAL 的倍数','category':'统计'},
+    'LOG_EXPORT_MAX_ROWS':       {'label':'日志导出上限','desc':'单次导出最多行数','category':'统计'},
+    'AUDIT_LOG_MAX_ROWS':        {'label':'审计保留条数','desc':'审计日志最大条数，超出淘汰最旧记录（0=不限）','category':'统计'},
+    'AUDIT_LOG_RETENTION_DAYS':  {'label':'审计保留天数','desc':'超过天数的审计日志自动清理（0=不限）','category':'统计'},
+    'DEVICE_TELEMETRY_RETENTION_DAYS':{'label':'遥测保留天数','desc':'超过天数的设备遥测记录自动清理（0=不清理）','category':'统计'},
+    'LOG_FILE':                  {'label':'进程日志文件','desc':'进程日志（启动提示/告警/异常堆栈）的文件出口；留空 = 只写 stdout。请求日志进数据库，不受此项影响','category':'统计'},
+    'LOG_MAX_BYTES':             {'label':'日志文件上限','desc':'字节；单个进程日志文件超过该大小即轮转；0 = 不按大小轮转（一直追加）','category':'统计'},
+    'LOG_BACKUP_COUNT':          {'label':'日志保留份数','desc':'轮转时保留 xxx.log.1 / .2 … 的份数；0 = 不留历史（超出即清空当前文件）','category':'统计'},
+    'AUTH_CACHE_TTL':            {'label':'认证缓存 TTL','desc':'用户查询缓存过期秒数','category':'缓存'},
+    'AUTH_CACHE_MAXSIZE':        {'label':'认证缓存上限','desc':'认证缓存最大条目数；建议不小于在线设备数（每个活跃 EVkey 一条），偏小会让每个请求都回落到查库','category':'缓存'},
+    'LOGIN_GUARD_ENABLE':        {'label':'启用登录防撞库','desc':'True=连续登录失败达阈值后临时锁定','category':'鉴权'},
+    'LOGIN_MAX_FAILS':           {'label':'失败次数阈值','desc':'窗口内连续失败达到该次数即锁定（按账号与来源 IP 分别计数）','category':'鉴权'},
+    'LOGIN_WINDOW_SECONDS':      {'label':'失败计数窗口','desc':'秒；只统计该时间窗内的失败次数','category':'鉴权'},
+    'LOGIN_LOCK_SECONDS':        {'label':'锁定时长','desc':'秒；触发后需等待多久才能再次尝试登录','category':'鉴权'},
+    'LOGIN_GUARD_MAXSIZE':       {'label':'防撞库存储上限','desc':'内存中最多追踪的账号/IP 条目数','category':'鉴权'},
+    'TRUST_PROXY_HEADERS':       {'label':'信任代理来源 IP','desc':'True=取 X-Forwarded-For 最右一跳（代理后部署必须开，否则所有人共用一份限流额度、还能把管理员一起锁在门外）；False=只认直连地址，伪造头无效','category':'鉴权'},
+    'PRERENDER_ENABLE':          {'label':'启用定时预渲染','desc':'False=停止调度，同时不再命中成品图缓存','category':'定时'},
+    'PRERENDER_TICK_SECONDS':    {'label':'调度轮询间隔','desc':'秒；调度循环多久检查一次到期任务','category':'定时'},
+    'PRERENDER_TIMEOUT_SECONDS': {'label':'单次渲染超时','desc':'秒；超时的任务记为失败并跳过本轮','category':'定时'},
+    'PRERENDER_MAX_CONCURRENCY': {'label':'预渲染并发数','desc':'同时渲染的任务数，建议保持 1 以免抢走屏端算力','category':'定时'},
+    'PRERENDER_STARTUP_GRACE_SECONDS':{'label':'启动宽限','desc':'秒；进程启动后延迟多久开始首轮调度','category':'定时'},
+    'PRERENDER_CACHE_MAX_ROWS':  {'label':'成品图最大条数','desc':'超出后淘汰最旧的成品图（0=不限）','category':'定时'},
+    'PRERENDER_CACHE_MAX_MB':    {'label':'成品图最大体积','desc':'MB，超出后从最旧的开始淘汰（0=不限）','category':'定时'},
+    'PRERENDER_MEMORY_CACHE_MB': {'label':'命中内存缓存预算','desc':'MB，缓存已编码好的响应体以免每次命中都重新编码；0=关闭（多实例时各实例独立）','category':'定时'},
+    'PRERENDER_ALERT_WEBHOOK':   {'label':'失败告警 Webhook','desc':'任务失败时 POST 一份 JSON 到该地址；留空 = 关闭告警','category':'定时'},
+    'PRERENDER_ALERT_MIN_INTERVAL':{'label':'告警最小间隔','desc':'秒；同一任务重复失败在此时长内只发一次，0=每次都发','category':'定时'},
+    'EVKEY_REGISTRATION_ENABLED':{'label':'允许自助注册','desc':'True=用户可以自行注册申请 EVkey','category':'鉴权'},
+    'REGISTER_DEFAULT_GROUP_ID': {'label':'默认注册用户组','desc':'未填激活码时新注册账号进入的用户组 ID；0=内置 Free 组。建议在「用户组」列表里点「设为默认」修改','category':'鉴权'},
+    'METRICS_TOKEN':             {'label':'指标出口令牌','desc':'留空 = /metrics 免鉴权；非空时须带 ?token= 或 Authorization: Bearer','category':'管理面板'},
+    'REDIS_URL':                 {'label':'Redis 连接串','desc':'留空 = 单实例（状态全在进程内存）；非空启用多实例共享限流与登录防撞库','category':'共享存储'},
+    'SHARED_KEY_PREFIX':         {'label':'共享 key 前缀','desc':'多套部署共用同一个 Redis 时靠它互相隔离，同一套部署内必须一致','category':'共享存储'},
+    'SHARED_LEADER_TTL_SECONDS': {'label':'单例锁租约','desc':'秒；多实例下仅 leader 执行调度与清理类任务','category':'共享存储'},
+    'SHARED_POLL_SECONDS':       {'label':'失效轮询周期','desc':'秒；跨实例内存态失效（鉴权/权限/限额）的最大生效延迟','category':'共享存储'},
+    'SHARED_TIMEOUT_MS':         {'label':'共享命令超时','desc':'毫秒；单条 Redis 命令超时即视为不可用并回落本地','category':'共享存储'},
+    'SHARED_FALLBACK_LOCAL':     {'label':'不可用时回落本地','desc':'True=Redis 不可用时本实例继续内存计数；False=直接放行（都不返回 503）','category':'共享存储'},
+    'ADMIN_STATS_REFRESH':       {'label':'统计刷新间隔','desc':'管理面板统计页刷新间隔秒数','category':'管理面板'},
+    'ADMIN_LOGS_REFRESH':        {'label':'日志刷新间隔','desc':'管理面板日志页刷新间隔秒数','category':'管理面板'},
+    'ADMIN_APPS_REFRESH':        {'label':'申请刷新间隔','desc':'管理面板申请列表刷新间隔秒数','category':'管理面板'},
+    'ADMIN_PLUGINS_REFRESH':     {'label':'插件刷新间隔','desc':'管理面板插件页刷新间隔秒数','category':'管理面板'},
+    'ADMIN_STATUS_REFRESH':      {'label':'概览刷新间隔','desc':'管理面板概览页刷新间隔秒数','category':'管理面板'},
+    'LANG':                      {'label':'界面语言','desc':'auto=跟随浏览器 Accept-Language；也可直接指定（zh-CN / en）。面板与用户控制台的全部文案、登录/注册/找回密码/首次改密页，以及接口返回的提示信息都随之切换','category':'管理面板'},
+    'BACKUP_UPLOAD_MAX_MB':      {'label':'备份上传上限','desc':'MB；上传恢复的备份文件大小上限，0=不限（不建议，超大文件会把进程内存吃掉）','category':'备份'},
+    'BACKUP_KEEP_COUNT':         {'label':'备份保留份数','desc':'data/backups/ 最多留几份（恢复前的自动快照），超出的从最旧开始删；0=不限。目录只进不出，建议留个上限','category':'备份'},
+    'BACKUP_KEEP_DAYS':          {'label':'备份保留天数','desc':'超过这些天的备份自动删除；0=不限。与保留份数是"超出任一即删"','category':'备份'},
+    'BACKUP_AUTO_ENABLE':        {'label':'启用自动备份','desc':'0=关闭，1=开启。开启后按下面的时刻做整库快照，多实例时只有 leader 执行','category':'备份'},
+    'BACKUP_AUTO_TIMES':         {'label':'自动备份时刻','desc':'HH:MM，空格或逗号分隔可写多个（如 03:30 15:00）；按面板配置的时区解释','category':'备份'},
+    'UPDATE_MODE':               {'label':'更新模式','desc':'off=不更新；download=仅下载备用；auto=自动更新，成功后重启（只更新框架，不影响插件与数据）','category':'更新'},
+    'UPDATE_REMOTE':             {'label':'git 远端名','desc':'默认 origin。更新从该远端拉取','category':'更新'},
+    'UPDATE_BRANCH':             {'label':'更新分支','desc':'留空=当前所在分支','category':'更新'},
+    'UPDATE_AUTO_TIMES':         {'label':'自动更新时刻','desc':'HH:MM，空格或逗号分隔可写多个（如 04:00 16:00）；按面板配置的时区解释，仅在更新模式为 auto 时生效','category':'更新'},
+    # ---- 下面这些「高级」项不单独成类：未解锁时在各自分类里隐藏（前端按 ADV_HIDDEN_KEYS 过滤），
+    #      解锁后就在原分类的原位出现 —— 菜单分类始终与普通视图一致 ----
+    'DEVICE_APPROVAL_REQUIRED':  {'label':'设备签入需审批','desc':'True=用户输入配对码认领后需管理员审批, False=当场自动绑定（自动加入）','category':'鉴权'},
+    'DEVICE_PAIR_TTL_SECONDS':   {'label':'配对码有效期','desc':'秒；设备屏上配对码的有效时长，超时即作废','category':'鉴权'},
+    'DEVICE_PAIR_MAX_ATTEMPTS':  {'label':'配对码尝试上限','desc':'单个配对会话的配对码最多被输错几次，超限即作废（防暴力枚举）','category':'鉴权'},
+    'DEVICE_RATE_PER_MINUTE':    {'label':'设备请求上限','desc':'每分钟；按 device:<id> 作用域计数，已鉴权设备的接口请求频次','category':'限流'},
+    'DEVICE_ONBOARD_RATE_PER_MINUTE':{'label':'配网请求上限','desc':'每分钟；未鉴权的 register / pair 入口按来源 IP 计数。配网中的设备每 5 秒轮询一次，批量配网需按并发台数留余量','category':'限流'},
+    'DEVICE_CLAIM_RATE_PER_MINUTE':{'label':'设备认领上限','desc':'每分钟；按账号计数的配对码认领次数，批量添加设备时可调大','category':'限流'},
+    'DEVICE_MIN_SLEEP_SECONDS':  {'label':'最短下发间隔','desc':'秒；后端下发给设备的下限，防设备打爆后端（也防配置成 0 秒变成忙轮询）','category':'限流'},
+    'DEVICE_MAX_SLEEP_SECONDS':  {'label':'最长下发间隔','desc':'秒；0 = 不限（间隔由设备排期决定，只保下限 60 秒）','category':'限流'},
+    'DEVICE_OFFLINE_ALERT_MINUTES':{'label':'离线告警阈值','desc':'分钟；设备超过该时长没有回连即告警（status / image / telemetry 任一路径都算回连）。0 = 关闭；同一段连续离线只告一次','category':'鉴权'},
+    'DEVICE_ALERT_WEBHOOK':      {'label':'设备告警 Webhook','desc':'设备判定离线时 POST 一份 JSON 到该地址；留空 = 关闭告警','category':'鉴权'},
+    'ADVANCED_MODE_KEY':         {'label':'高级模式口令','desc':'在「关于」页输入它解锁隐藏的高级设置；改口令后需用新口令重新解锁','category':'管理面板'},
+}
+
+# 分类名 → 稳定 slug
+CATEGORY_SLUGS = {
+    '图像参数': 'image',
+    '时区': 'timezone',
+    '鉴权': 'auth',
+    '缓存': 'cache',
+    '限流': 'rate_limit',
+    '并发': 'concurrency',
+    '统计': 'stats',
+    '定时': 'prerender',
+    '管理面板': 'admin',
+    '共享存储': 'shared',
+    '备份': 'backup',
+    '更新': 'update',
+}
+
+__all__ = ['CONFIG_LABELS', 'CATEGORY_SLUGS']

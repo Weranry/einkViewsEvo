@@ -1,0 +1,11 @@
+{
+  "name": "color_test",
+  "version": "1.0.0",
+  "description": "7 色墨水屏测试：h4xl 七色色块与色名标注",
+  "author": "eInkViews",
+  "min_framework_version": "1.0.0",
+  "dependencies": {
+    "plugins": [],
+    "python": []
+  }
+}
