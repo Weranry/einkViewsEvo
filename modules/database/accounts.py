@@ -6,8 +6,8 @@ from modules.database.core import _exec, _hash_password, _verify_password
 # ---- Account CRUD ----
 
 _ACCOUNT_FIELDS = (
-    'a.id, a.uid, a.name, a.group_id, a.description, a.enabled, a.created_at, '
-    'a.must_change_password, a.expires_on, a.fallback_group_id, a.email, '
+    'a.id, a.uid, a.name, a.group_id, a.description, a.enabled, a.pending_review, '
+    'a.created_at, a.must_change_password, a.expires_on, a.fallback_group_id, a.email, '
     'g.name as group_name, g.max_evkeys, g.category as group_category, '
     'g.builtin as group_builtin'
 )
@@ -43,7 +43,8 @@ def get_account_row(account_id):
     这里一并带出 quota_limit / quota_period，省掉再一次查组。
     """
     return _exec(
-        'SELECT a.id, a.name, a.group_id, a.enabled, a.expires_on, a.fallback_group_id, '
+        'SELECT a.id, a.uid, a.name, a.email, a.group_id, a.enabled, a.pending_review, '
+        'a.expires_on, a.fallback_group_id, '
         'g.name AS group_name, g.quota_limit, g.quota_period, g.category AS group_category, '
         'g.builtin AS group_builtin FROM accounts a '
         'JOIN user_groups g ON a.group_id = g.id WHERE a.id = ?',
@@ -60,6 +61,16 @@ def get_account_by_name(name):
     return _select_account('a.name = ? COLLATE NOCASE AND a.enabled = 1', ((name or '').strip(),))
 
 
+def account_name_exists(name):
+    """注册查重：包含禁用与待审核账号。
+
+    get_account_by_name 会过滤 enabled=1，待审核账号查不到；用户换个大小写重试时
+    会直接撞 UNIQUE 约束、把数据库原始报错抛给前端，所以查重要走这一条。
+    """
+    return _exec('SELECT 1 FROM accounts WHERE name = ? COLLATE NOCASE',
+                 ((name or '').strip(),), fetch_one=True) is not None
+
+
 def get_account_for_reset(name, email):
     """「找回密码申请」用的匹配：账号名与注册邮箱都对上才返回该行（两者都不区分大小写）。
 
@@ -74,6 +85,40 @@ def get_account_for_reset(name, email):
     )
 
 
+def get_account_contact(account_id):
+    """邮件通知需要的联系方式（账号名 / 邮箱 / 当前组名）。"""
+    return _exec(
+        'SELECT a.id, a.uid, a.name, a.email, a.enabled, a.pending_review, a.expires_on, '
+        'a.group_id, g.name AS group_name FROM accounts a '
+        'JOIN user_groups g ON a.group_id = g.id WHERE a.id = ?',
+        (account_id,), fetch_one=True,
+    )
+
+
+def get_accounts_by_email(email, limit=50):
+    """「忘记账号」用：列出同一邮箱下的账号（邮箱不唯一，可能有多条）。"""
+    email = (email or '').strip()
+    if not email:
+        return []
+    return _exec(
+        'SELECT id, uid, name, email, enabled, pending_review, created_at FROM accounts'
+        " WHERE email <> '' AND email = ? COLLATE NOCASE ORDER BY id LIMIT ?",
+        (email, max(1, min(int(limit or 50), 200))), fetch_all=True,
+    )
+
+
+def list_expiring_accounts(start_on, end_on):
+    """到期日在 [start_on, end_on] 内、且填了邮箱的正常账号（到期提醒用）。"""
+    return _exec(
+        'SELECT a.id, a.uid, a.name, a.email, a.expires_on, a.group_id, '
+        'g.name AS group_name FROM accounts a '
+        'JOIN user_groups g ON a.group_id = g.id '
+        "WHERE a.enabled = 1 AND a.email <> '' AND a.expires_on <> '' "
+        'AND a.expires_on >= ? AND a.expires_on <= ? ORDER BY a.expires_on, a.id',
+        (start_on or '', end_on or ''), fetch_all=True,
+    )
+
+
 def get_all_accounts():
     return _exec(
         f'SELECT {_ACCOUNT_FIELDS}, '
@@ -83,19 +128,49 @@ def get_all_accounts():
     )
 
 
+def get_pending_registrations(limit=20, offset=0):
+    """账号注册待审核列表。
+
+    「允许自助注册」关掉后新注册的账号 pending_review=1、enabled=0；开关再打开时
+    这些行也不清理——申请列表入口只是隐藏，历史待审核账号仍要能被管理员处理。
+    """
+    return _exec(
+        'SELECT a.id, a.uid, a.name, a.email, a.created_at, a.group_id, '
+        'g.name AS group_name FROM accounts a JOIN user_groups g ON a.group_id = g.id '
+        'WHERE a.pending_review = 1 ORDER BY a.created_at DESC, a.id DESC LIMIT ? OFFSET ?',
+        (max(1, min(int(limit or 20), 200)), max(0, int(offset or 0))),
+        fetch_all=True,
+    )
+
+
+def count_pending_registrations():
+    row = _exec('SELECT COUNT(*) AS n FROM accounts WHERE pending_review = 1', fetch_one=True)
+    return int((row or {}).get('n') or 0)
+
+
+def clear_pending_registration(account_id):
+    """拒绝账号注册申请：只清待审核标记，账号本身保留为禁用状态，不删行。"""
+    _exec('UPDATE accounts SET pending_review = 0 WHERE id = ? AND pending_review = 1',
+          (account_id,), commit=True)
+
+
 def create_account(name, password, group_id=1, description='', expires_on='',
-                   fallback_group_id=0, email=''):
+                   fallback_group_id=0, email='', pending_review=0):
     """建账号。expires_on / fallback_group_id 只有激活码开通用得上（'' / 0 = 永久、不回落）。
 
     email 是「忘记密码」的唯一凭据（注册时必填，校验在路由层）。
     uid 由库自己按注册顺序发放（见 _NEXT_UID_SQL），调用方不传也不用管。
+    pending_review=1 表示自助注册后等待管理员审核：账号同时必须 enabled=0（路由层负责），
+    管理员启用时会把该标记清零。
     """
     pw_hash = _hash_password(password) if password else ''
     return _exec(
         'INSERT INTO accounts (name, password, email, group_id, description, expires_on,'
-        f' fallback_group_id, uid) VALUES (?, ?, ?, ?, ?, ?, ?, {_NEXT_UID_SQL})',
+        f' fallback_group_id, enabled, pending_review, uid)'
+        f' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {_NEXT_UID_SQL})',
         (name, pw_hash, (email or '').strip(), group_id, description,
-         expires_on or '', int(fallback_group_id or 0)),
+         expires_on or '', int(fallback_group_id or 0),
+         0 if pending_review else 1, 1 if pending_review else 0),
         commit=True,
     )
 
@@ -105,6 +180,10 @@ def update_account(account_id, **kwargs):
     # 就是通过这个接口改组、改到期日、改回落组的（校验与记录在路由层）
     allowed = {'name', 'group_id', 'description', 'enabled',
                'expires_on', 'fallback_group_id', 'email'}
+    # 启用即视为审核通过：不清掉标记，待审核账号会一直顶着「待审核」红点
+    if kwargs.get('enabled'):
+        kwargs['pending_review'] = 0
+        allowed.add('pending_review')
     sets = {k: v for k, v in kwargs.items() if k in allowed}
     if not sets:
         return
@@ -276,9 +355,17 @@ def update_accounts_group(account_ids, group_id):
 def set_accounts_enabled(account_ids, enabled):
     if not account_ids:
         return
+    if enabled:
+        # 启用即视为审核通过：待审核标记一并清掉（批量启用就是审批入口）
+        _exec(
+            f'UPDATE accounts SET enabled = 1, pending_review = 0 '
+            f'WHERE id IN ({_id_placeholders(account_ids)})',
+            list(account_ids), commit=True,
+        )
+        return
     _exec(
-        f'UPDATE accounts SET enabled = ? WHERE id IN ({_id_placeholders(account_ids)})',
-        [int(bool(enabled))] + list(account_ids), commit=True,
+        f'UPDATE accounts SET enabled = 0 WHERE id IN ({_id_placeholders(account_ids)})',
+        list(account_ids), commit=True,
     )
 
 

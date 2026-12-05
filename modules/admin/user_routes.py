@@ -92,11 +92,12 @@ async def admin_create_account(request: Request):
         if target_group and is_admin_category(target_group.get('category')):
             return error_response(t_req(request, 'user.super_only_admin_group'), 403)
     try:
-        from modules.database.accounts import create_account, get_account_by_name, is_numeric_identifier
+        from modules.database.accounts import create_account, account_name_exists, is_numeric_identifier
         # 与注册同一约束：账号名不能是纯数字，否则「按 uid 登录」没法与账号名消歧
         if is_numeric_identifier(name):
             return error_response(t_req(request, 'user.name_numeric'), 400)
-        if await asyncio.to_thread(get_account_by_name, name):
+        # 查重要包含禁用/待审核账号，否则会撞 UNIQUE 约束、把数据库原始报错抛给前端
+        if await asyncio.to_thread(account_name_exists, name):
             return error_response(t_req(request, 'user.name_taken'), 409)
         # 建号要算一次 pbkdf2，下放线程，别让管理端的建号把事件循环占住
         aid = await asyncio.to_thread(
@@ -188,6 +189,19 @@ async def admin_update_account(account_id: int, request: Request):
         return error_response(t_req(request, 'user.save_failed_reason', msg=str(e)), 400)
     from modules.auth.auth import invalidate_auth_cache
     invalidate_auth_cache()
+    # 审核通过（待审核 → 启用）发邮件通知；管理员改别的字段不重复发
+    enabled_value = payload.get('enabled')
+    enabled_now = enabled_value is True or enabled_value in (1, '1', 'true', 'True')
+    if before.get('pending_review') and enabled_now:
+        try:
+            from modules.mail.service import notify_registration_approved
+            await asyncio.to_thread(notify_registration_approved, {
+                'id': account_id,
+                'name': payload.get('name') or before.get('name', ''),
+                'email': payload.get('email', before.get('email', '')),
+            })
+        except Exception:
+            pass
     def _log_membership():
         new_membership = get_membership(account_id)
         _log_membership_if_changed(
@@ -281,7 +295,16 @@ async def admin_batch_accounts(request: Request):
         await asyncio.to_thread(_apply_transfer)
         _drop_group_semaphores(request.app.state, *old_groups, target_gid)
     elif action == 'enable':
+        pending_review = [rows[i] for i in targets if rows[i].get('pending_review')]
         await asyncio.to_thread(set_accounts_enabled, targets, True)
+        # 批量启用就是审核通过：只对待审核账号发信，普通禁用账号重新启用不重复发
+        if pending_review:
+            from modules.mail.service import notify_registration_approved
+            for acct in pending_review:
+                try:
+                    await asyncio.to_thread(notify_registration_approved, acct)
+                except Exception:
+                    pass
     elif action == 'disable':
         await asyncio.to_thread(set_accounts_enabled, targets, False)
     else:
@@ -863,6 +886,25 @@ async def admin_account_membership_logs(account_id: int, request: Request):
 
 # ---- Applications ----
 
+@router.get('/api/applications/availability')
+async def admin_applications_availability():
+    """「申请」页三个列表的可见性，只影响前端入口显隐，接口本身始终可用。
+
+    - EVkey 申请：开了「EVkey 申请需审批」才有待审批；
+    - 账号注册申请：关掉「允许自助注册」才会产生待审核账号；
+    - 密码重置申请：邮件验证码自助找回不可用时（未配 SMTP 或功能开关关闭），
+      用户才会走管理员审批，这时列表才有意义。
+    """
+    import config
+    from modules.mail.settings import feature_enabled
+    reset_needed = not await asyncio.to_thread(feature_enabled, 'MAIL_FEATURE_RESET_CODE')
+    return JSONResponse({
+        'evkey': bool(getattr(config, 'EVKEY_APPROVAL_REQUIRED', True)),
+        'account': not bool(getattr(config, 'EVKEY_REGISTRATION_ENABLED', True)),
+        'reset': reset_needed,
+    })
+
+
 @router.get('/api/applications')
 async def admin_list_applications(request: Request):
     """待审批申请：按账号折叠返回，一个账号一行。
@@ -950,6 +992,61 @@ async def admin_reject_application(app_id: int, request: Request):
     body = await _body(request) or {}
     from modules.database.applications import reject_evkey_application
     await asyncio.to_thread(reject_evkey_application, app_id, body.get('note', ''))
+    return JSONResponse({'success': True})
+
+
+# ---- 账号注册申请（「允许自助注册」关闭时产生的待审核账号） ----
+# 入口是否显示由前端按开关决定，接口本身不随开关禁用：开关只是隐藏列表，
+# 历史待审核账号仍要能被处理，也不做任何删表/删行操作
+
+@router.get('/api/registration-applications')
+async def admin_list_registration_applications(request: Request):
+    try:
+        limit = max(1, min(int(request.query_params.get('limit', 50)), 200))
+        offset = max(0, int(request.query_params.get('offset', 0)))
+        from modules.database.accounts import (
+            count_pending_registrations, get_pending_registrations,
+        )
+        rows, total = await asyncio.to_thread(
+            lambda: (get_pending_registrations(limit, offset),
+                     count_pending_registrations()))
+        return {'accounts': rows, 'total': total, 'pending_count': total}
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@router.post('/api/registration-applications/{account_id}/approve')
+async def admin_approve_registration(account_id: int, request: Request):
+    """通过注册申请：启用账号（set_accounts_enabled 会顺手清掉待审核标记）并发邮件通知。"""
+    from modules.database.accounts import (
+        get_account_contact, get_account_row, set_accounts_enabled,
+    )
+    acct = await asyncio.to_thread(get_account_row, account_id)
+    if not acct or not acct.get('pending_review'):
+        return error_response(t_req(request, 'user.application_not_found_one'), 404)
+    await asyncio.to_thread(set_accounts_enabled, [account_id], True)
+    from modules.auth.auth import invalidate_auth_cache
+    invalidate_auth_cache()
+    contact = await asyncio.to_thread(get_account_contact, account_id)
+    if contact:
+        try:
+            from modules.mail.service import notify_registration_approved
+            await asyncio.to_thread(notify_registration_approved, contact)
+        except Exception:
+            pass
+    return JSONResponse({'success': True})
+
+
+@router.post('/api/registration-applications/{account_id}/reject')
+async def admin_reject_registration(account_id: int, request: Request):
+    """拒绝注册申请：只清待审核标记，账号保留为禁用状态，不删行。"""
+    from modules.database.accounts import clear_pending_registration, get_account_row
+    acct = await asyncio.to_thread(get_account_row, account_id)
+    if not acct or not acct.get('pending_review'):
+        return error_response(t_req(request, 'user.application_not_found_one'), 404)
+    await asyncio.to_thread(clear_pending_registration, account_id)
+    from modules.auth.auth import invalidate_auth_cache
+    invalidate_auth_cache()
     return JSONResponse({'success': True})
 
 

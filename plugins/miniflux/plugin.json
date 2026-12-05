@@ -1,0 +1,11 @@
+{
+  "name": "miniflux",
+  "version": "1.0.0",
+  "description": "Miniflux 未读看板：未读文章列表、最新未读摘要与订阅统计",
+  "author": "eInkViews",
+  "min_framework_version": "1.0.0",
+  "dependencies": {
+    "plugins": [],
+    "python": []
+  }
+}

@@ -252,7 +252,7 @@ def purge_dead_codes(today=None):
 
 
 def expire_accounts(today=None):
-    """到期账号转入各自回落组，返回 [(account_id, 原组 id, 新组 id)]。
+    """到期账号转入各自回落组，返回 [(account_id, 原组 id, 新组 id, 到期日)]。
 
     fallback_group_id = 0 的账号不参与（到期后留在原组，面板仍按已过期展示），
     因此只捞有回落组的。转移后清空 expires_on / fallback_group_id：账号已永久
@@ -262,7 +262,7 @@ def expire_accounts(today=None):
     权限下降，面板的「权限记录」里必须能解释「我的组怎么自己变了」。
     """
     rows = _exec(
-        "SELECT id, group_id, fallback_group_id FROM accounts"
+        "SELECT id, group_id, fallback_group_id, expires_on FROM accounts"
         " WHERE expires_on <> '' AND expires_on <= ? AND fallback_group_id > 0",
         (today or today_iso(),), fetch_all=True,
     )
@@ -281,4 +281,4 @@ def expire_accounts(today=None):
         after = get_membership(r['id'])
         if before.get(r['id']) and after:
             log_change(r['id'], 'expire', before[r['id']], after, '会员到期自动归位', '')
-    return [(r['id'], r['group_id'], r['fallback_group_id']) for r in rows]
+    return [(r['id'], r['group_id'], r['fallback_group_id'], r['expires_on']) for r in rows]

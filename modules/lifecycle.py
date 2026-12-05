@@ -150,11 +150,20 @@ def sweep_expirations(app):
     from modules.auth.auth import invalidate_auth_cache
     from modules.admin.common import _drop_group_semaphores
     groups = set()
-    for _account_id, from_group, to_group in moved:
+    for _account_id, from_group, to_group, _expires_on in moved:
         groups.add(from_group)
         groups.add(to_group)
     _drop_group_semaphores(app.state, *groups)
     invalidate_auth_cache()
+    # 权限到期通知：邮件是旁路，失败不影响归位本身
+    try:
+        from modules.database.groups import get_group
+        from modules.mail.service import notify_expiry_done
+        for account_id, _from_group, to_group, expires_on in moved:
+            group = get_group(to_group)
+            notify_expiry_done(account_id, (group or {}).get('name', ''), expires_on)
+    except Exception:
+        pass
 
 
 def persist_counters(app):
@@ -334,6 +343,12 @@ def is_leader(app):
     return bool(getattr(app.state, 'is_leader', False))
 
 
+def start_mail_worker(app):
+    """启动邮件发送线程（只在本地模式调用；Vercel 无持久库与后台线程）。"""
+    from modules.mail.worker import start
+    return start(app)
+
+
 def start_flush_thread(app):
     """后台线程：周期刷统计与日志队列，并按周期清理过期日志"""
     import config
@@ -378,6 +393,12 @@ def start_flush_thread(app):
                 if is_leader(app):
                     # 激活码账号到期回落 + 过期码销毁：每轮都扫，查询只走一次过滤，开销可忽略
                     sweep_expirations(app)
+                    # 权限到期预警 / 到期通知：去重键保证同一账号同一到期日只发一次
+                    try:
+                        from modules.mail.alerts import scan_expiry_alerts
+                        scan_expiry_alerts()
+                    except Exception:
+                        pass
                     # 设备离线告警：阈值与 webhook 都从配置现取（面板改完下一轮生效）；
                     # 未配置时函数内部直接返回，不查库。
                     try:

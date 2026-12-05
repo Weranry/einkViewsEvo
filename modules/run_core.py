@@ -281,10 +281,6 @@ def run_server(mode):
     auth_status = '已启用' if AUTH_ENABLE else '未启用（测试模式）'
     plog.info(f'运行模式: {mode}')
     plog.info(f'鉴权状态: {auth_status}')
-    if AUTH_ENABLE:
-        from modules.auth.auth import uses_ephemeral_jwt_secret
-        if uses_ephemeral_jwt_secret():
-            plog.warn('未设置 JWT_SECRET，管理面板会话密钥为本次进程随机值，重启后所有登录态失效')
 
     if mode in ('dev', 'prod'):
         try:

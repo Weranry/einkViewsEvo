@@ -11,8 +11,10 @@
 from modules.database.groups import ALL_ADMIN_TABS, ACCOUNT_TAB
 
 # 「所有分页都可用」的标记：配置项被多个页面共用（鉴权配置在用户页、日志配置在日志页、
-# 缓存/统计配置在各自页面），按分页切分只会把面板切坏
-_SHARED = frozenset(ALL_ADMIN_TABS)
+# 缓存/统计配置在各自页面），按分页切分只会把面板切坏。
+# 邮件页例外：它只读写自己的 mail_settings，不需要读全局配置，所以把 mail 排除在共享集合外，
+# 避免「只勾了邮件分页」的管理组顺带拿到配置接口。
+_SHARED = frozenset(t for t in ALL_ADMIN_TABS if t != 'mail')
 
 # 路径前缀 → 允许的分页集合。匹配时长前缀优先（'/admin/api/evkeys' 不能被
 # '/admin/api/evkey' 抢走，否则兄弟路径会串到同一个分页上）。
@@ -21,6 +23,8 @@ TAB_PREFIXES = {
     '/admin/api/groups': frozenset(('users',)),
     '/admin/api/activation-codes': frozenset(('users',)),
     '/admin/api/applications': frozenset(('users',)),
+    # 账号注册申请（待审核账号）与 EVkey 申请同属「用户 → 申请」分页
+    '/admin/api/registration-applications': frozenset(('users',)),
     '/admin/api/password-resets': frozenset(('users',)),
     '/admin/api/evkeys': frozenset(('users',)),
     '/admin/api/evkey': frozenset(('users',)),
@@ -49,6 +53,8 @@ TAB_PREFIXES = {
     '/admin/api/backup': frozenset(('backup',)),
     # 恢复出厂设置同样只在「备份」页，且接口内部再收紧到内置管理组
     '/admin/api/factory': frozenset(('backup',)),
+    # 邮件设置与发送记录只在「邮件」页；找回密码 / 找回账号接口在 /api/auth 下，走开放白名单
+    '/admin/api/mail': frozenset(('mail',)),
     # 运行时信息 / 更新 / 重启都挂在「设置」页的「关于」下，与配置项同一个分页
     '/admin/api/runtime': frozenset(('config',)),
     '/admin/api/update': frozenset(('config',)),

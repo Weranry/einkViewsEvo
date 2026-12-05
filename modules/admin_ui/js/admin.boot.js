@@ -96,7 +96,7 @@ var HAS_NAV=ALLOWED_TABS.some(function(t){return t!=='account'});
 })();
 checkLoginStatus();
 if(tabAllowed('overview'))refreshOverview();
-if(tabAllowed('users')){checkApps();checkResets();}
+if(tabAllowed('users')){initApplicationsNav();}
 if(tabAllowed('devices'))checkDeviceSignins();
 if(tabAllowed('plugins')||tabAllowed('test'))loadPluginOptions();
 if(tabAllowed('test'))syncTestMode();
@@ -124,9 +124,8 @@ function refreshUserSection(){
   if(_userSub==='groups')refreshGroups();
   else if(_userSub==='accounts')refreshAccounts();
   else if(_userSub==='codes')refreshCodes();
-  else if(_userSub==='resets')refreshPasswordResets();
   else if(_userSub==='announce')refreshAnnouncements();
-  else{refreshApplications();checkApps()}
+  else{initApplicationsNav()}
 }
 setInterval(function(){
   if(document.hidden)return;

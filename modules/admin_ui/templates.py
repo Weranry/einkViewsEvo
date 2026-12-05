@@ -43,6 +43,7 @@ ADMIN_JS_PRERENDER = read_ui('js/admin.prerender.js')
 ADMIN_JS_CONFIG = read_ui('js/admin.config.js')
 ADMIN_JS_ABOUT = read_ui('js/admin.about.js')
 ADMIN_JS_BACKUP = read_ui('js/admin.backup.js')
+ADMIN_JS_MAIL = read_ui('js/admin.mail.js')
 ADMIN_JS_BOOT = read_ui('js/admin.boot.js')
 
 # ---- 「我的」页（用户控制台与管理面板共用） ----

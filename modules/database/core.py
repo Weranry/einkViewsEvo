@@ -257,6 +257,7 @@ def init_db():
             group_id INTEGER NOT NULL DEFAULT 1,
             description TEXT DEFAULT '',
             enabled INTEGER DEFAULT 1,
+            pending_review INTEGER NOT NULL DEFAULT 0,
             created_at TEXT DEFAULT (datetime('now')),
             FOREIGN KEY (group_id) REFERENCES user_groups(id) ON DELETE CASCADE
         );
@@ -472,6 +473,50 @@ def init_db():
             FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
         );
         CREATE INDEX IF NOT EXISTS idx_notifications_account ON notifications(account_id, id);
+        -- 邮件设置：SMTP 参数与功能开关。单独成表，避免 SMTP 密码进入全局配置导出。
+        CREATE TABLE IF NOT EXISTS mail_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        -- 发件队列：业务只入队，后台线程负责真实发送与重试。
+        -- dedupe_key 非空时由部分唯一索引保证「同一告警只发一次」。
+        CREATE TABLE IF NOT EXISTS mail_outbox (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            to_email TEXT NOT NULL DEFAULT '',
+            subject TEXT NOT NULL DEFAULT '',
+            body_text TEXT NOT NULL DEFAULT '',
+            body_html TEXT NOT NULL DEFAULT '',
+            kind TEXT NOT NULL DEFAULT '',
+            account_id INTEGER NOT NULL DEFAULT 0,
+            dedupe_key TEXT NOT NULL DEFAULT '',
+            sensitive INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'pending',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            last_error TEXT NOT NULL DEFAULT '',
+            next_attempt_at TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            sent_at TEXT NOT NULL DEFAULT ''
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_mail_outbox_dedupe
+            ON mail_outbox(dedupe_key) WHERE dedupe_key <> '';
+        CREATE INDEX IF NOT EXISTS idx_mail_outbox_status ON mail_outbox(status, id);
+        -- 找回密码验证码：只存哈希，明文只出现在邮件里；一次有效、限次尝试。
+        CREATE TABLE IF NOT EXISTS email_verification_codes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            account_id INTEGER NOT NULL,
+            email TEXT NOT NULL DEFAULT '',
+            purpose TEXT NOT NULL DEFAULT '',
+            code_hash TEXT NOT NULL DEFAULT '',
+            expires_at TEXT NOT NULL DEFAULT '',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            consumed_at TEXT NOT NULL DEFAULT '',
+            request_ip TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_email_codes_account
+            ON email_verification_codes(account_id, purpose, id);
     ''')
     conn.execute("INSERT OR IGNORE INTO user_groups(id, name, description) VALUES(1, 'admin', 'Default admin group')")
     conn.execute("INSERT OR IGNORE INTO user_groups(id, name, description, max_evkeys) VALUES(2, 'Free', 'Default group for self-registered accounts', 5)")

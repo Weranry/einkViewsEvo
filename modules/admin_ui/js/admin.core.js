@@ -104,6 +104,9 @@ document.addEventListener('click',function(e){
       if(el.dataset.op==='approve')batchApproveApps();else batchRejectApps();
       break
     }
+    case 'apps-kind':switchAppsKind(el.dataset.kind);break;
+    case 'reg-approve':approveRegistration(parseInt(el.dataset.id));break;
+    case 'reg-reject':rejectRegistration(parseInt(el.dataset.id));break;
     case 'log-page':refreshRequestLogs(parseInt(el.dataset.dir));break;
     case 'log-view':switchLogSubTab(el.dataset.lv);break;
     case 'audit-page':refreshAuditLogs(parseInt(el.dataset.dir));break;
@@ -150,16 +153,18 @@ document.addEventListener('click',function(e){
 /* ================= 侧边栏 ================= */
 /* 可展开分组的「组 key → 子菜单容器 id」。分组本身不建新分页键：二级项复用的就是
    本组一级项的分页键（用户下设用户组/账号/激活码/注册申请，日志下设两种视图与统计） */
-var SNAV_FOLDS={'users':'snav-sub-users','devices':'snav-sub-devices','logs':'snav-sub-logs'};
+var SNAV_FOLDS={'users':'snav-sub-users','devices':'snav-sub-devices','logs':'snav-sub-logs','mail':'snav-sub-mail'};
 /* 面包屑：分页 → 取词键。分组归属在 paintCrumbs 里判定，不额外维护一份表 */
 var CRUMBS={overview:'nav.overview',plugins:'nav.plugins',users:'nav.users',devices:'nav.devices',
   test:'nav.test',logs:'nav.logs',cache:'nav.cache',prerender:'nav.prerender',stats:'nav.stats',
-  backup:'nav.backup',account:'nav.account'};
+  backup:'nav.backup',mail:'nav.mail',account:'nav.account'};
 /* 「用户」下面的五个子视图 → 取词键。键要写成完整的字面量：静态扫描（test_i18n）
    靠它核对键是否存在，拼字符串拼出来的键扫不到 */
-var USER_SUB_CRUMBS={groups:'user.groups',accounts:'user.accounts',codes:'user.codes',apps:'user.apps',resets:'user.resets',announce:'announce.nav'};
+var USER_SUB_CRUMBS={groups:'user.groups',accounts:'user.accounts',codes:'user.codes',apps:'user.apps',announce:'announce.nav'};
 /* 「设备」下面的两个子视图 → 取词键（同上：必须是完整字面量） */
 var DEVICE_SUB_CRUMBS={list:'device.list',approvals:'device.approvals'};
+/* 「邮件」下面的两个子视图 → 取词键（配置 / 发送记录） */
+var MAIL_SUB_CRUMBS={settings:'mail.tab_settings',outbox:'mail.tab_outbox'};
 function setSnavFold(group,open){
   var box=document.getElementById(SNAV_FOLDS[group]||'');
   if(!box)return;
@@ -310,6 +315,9 @@ function paintCrumbs(name){
     /* 同上：设备总列表 / 设备签入审批 */
     parts=[T('nav.devices','设备'),_deviceSub?T(DEVICE_SUB_CRUMBS[_deviceSub]||'device.list',''):''];
     parts=parts.filter(function(x){return x});
+  }else if(name==='mail'){
+    parts=[T('nav.mail','邮件'),_activeSub?T(MAIL_SUB_CRUMBS[_activeSub]||'mail.tab_settings',''):''];
+    parts=parts.filter(function(x){return x});
   }else if(name==='logs'||name==='stats'){
     parts=[T('nav.logs','日志'),T(CRUMBS[name],name)];
   }else{
@@ -370,6 +378,7 @@ function switchTab(name,sub){
   else if(name==='stats')refreshStats();
   else if(name==='account')refreshAccount();
   else if(name==='backup')refreshBackup();
+  else if(name==='mail')switchMailSubTab(sub||_mailView||'settings');
   else if(name==='config')refreshConfig();
 }
 

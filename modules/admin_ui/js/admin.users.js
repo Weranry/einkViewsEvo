@@ -6,16 +6,16 @@ function switchUserSubTab(name){
   document.getElementById('user-sub-accounts').style.display=name==='accounts'?'':'none';
   document.getElementById('user-sub-codes').style.display=name==='codes'?'':'none';
   document.getElementById('user-sub-apps').style.display=name==='apps'?'':'none';
-  document.getElementById('user-sub-resets').style.display=name==='resets'?'':'none';
   document.getElementById('user-sub-announce').style.display=name==='announce'?'':'none';
   /* 页内那行子标签已删（入口统一在侧栏），点亮由 switchTab 对 .tab[data-sub] 统一处理；
      面包屑要跟着子视图走，所以这里刷一次 */
   paintCrumbs('users');
+  /* 每次切用户子页都重新核对「申请」三项的可用性：设置里改了开关后回来，
+     入口和切换器要立刻跟着变；apps 的列表也由它在 _userSub==='apps' 时刷新 */
+  initApplicationsNav();
   if(name==='groups')refreshGroups();
   else if(name==='accounts')refreshAccounts();
   else if(name==='codes')refreshCodes();
-  else if(name==='apps')refreshApplications();
-  else if(name==='resets')refreshPasswordResets();
   else if(name==='announce')refreshAnnouncements();
 }
 var _groupList=[],_PER_PAGE=20,_registerDefaultId=0;
@@ -26,7 +26,7 @@ var _groupList=[],_PER_PAGE=20,_registerDefaultId=0;
 /* 分页清单只留名字：顶层常量不能调 T()（此时 #i18n-data 与共享脚本还没执行），
    展示文案一律走 _tabLabel 取词 */
 var _ADMIN_TABS=[['overview'],['plugins'],['users'],['devices'],['test'],['logs'],
-  ['cache'],['prerender'],['stats'],['config'],['backup']];
+  ['cache'],['prerender'],['stats'],['config'],['backup'],['mail']];
 /* 分页名 → 文案：与导航栏同源（nav.*），两边不会各写一套名字 */
 function _tabLabel(name){
   if(name==='overview')return T('nav.overview','概览');
@@ -40,6 +40,7 @@ function _tabLabel(name){
   if(name==='stats')return T('nav.stats','统计');
   if(name==='config')return T('nav.config','设置');
   if(name==='backup')return T('nav.backup','备份');
+  if(name==='mail')return T('nav.mail','邮件');
   return name;
 }
 function _tabSetCsv(){
@@ -671,7 +672,7 @@ function renderAccounts(){
     // UID 是注册顺序号，登录时可直接用它；内部 id 继续做接口主键，不出现在界面上
     h+='<td class="dim num">'+_intVal(a.uid,0)+'</td><td class="strong">'+esc(a.name)+'</td><td class="dim">'+esc(a.group_name||'')+'</td><td class="num">'+num(a.evkey_count||0)+'</td>';
     h+='<td class="dim">'+acctExpiryHtml(a)+'</td>';
-    h+='<td class="col-dot">'+dotHtml(a.enabled?'dot-on':'dot-off',a.enabled?T('user.enabled','启用'):T('user.disabled','禁用'))+'</td>';
+    h+='<td class="col-dot">'+(a.pending_review?dotHtml('dot-warn',T('user.pending_review','待审核')):dotHtml(a.enabled?'dot-on':'dot-off',a.enabled?T('user.enabled','启用'):T('user.disabled','禁用')))+'</td>';
     // EVkeys / 额度 / 用量三块合成「详情」一个入口，弹窗内用子标签切换
     h+='<td><div class="acts"><button class="btn btn-sm" data-act="acct-detail" data-id="'+a.id+'" data-name="'+esc(a.name)+'">'+T('user.detail_btn','详情')+'</button>'+
       '<button class="btn btn-sm" data-act="acct-membership" data-id="'+a.id+'" data-name="'+esc(a.name)+'"'+
@@ -1191,6 +1192,9 @@ function saveMembership(id,btn){
 /* 展开明细是 4 列，固定列宽：不固定的话展开瞬间各列宽度会重排，看着像整块跳了一下 */
 var APP_COLS='<colgroup><col style="width:64px"><col><col style="width:180px"><col style="width:150px"></colgroup>';
 var _appGroups=[],_appSel={},_appExpanded={};
+/* 申请页的两份列表：EVkey 申请 / 账号注册申请。入口是否出现只看开关，
+   但接口和数据始终保留——这里只做「显示/隐藏」，不做禁用、不删任何行 */
+var _appsKind='evkey',_appsAvail={evkey:true,account:false,reset:false},_appsCounts={evkey:0,account:0,reset:0};
 /* 老库的申请可能没有 account_id，用账号名兜底做标识 */
 function appKey(g){return g.account_id?('a'+g.account_id):('n'+g.account_name)}
 /* 所选账号下仍待审批的申请 id：只提交这些，后端还会再校验一次状态 */
@@ -1289,6 +1293,8 @@ function restoreAppExpanded(){
   Object.keys(_appExpanded).forEach(function(k){if(!found[k])delete _appExpanded[k]});
 }
 function refreshApplications(){
+  if(_appsKind==='account')return refreshRegistrationApplications();
+  if(_appsKind==='reset')return refreshPasswordResets();
   var page=pgPage('apps');
   R.get('/admin/api/applications?limit='+_PER_PAGE+'&offset='+((page-1)*_PER_PAGE)).then(function(d){
     if(d.success===false){document.getElementById('apps-area').innerHTML='<div class="empty">'+esc(d.message||T('msg.load_failed','加载失败'))+'</div>';return}
@@ -1299,9 +1305,8 @@ function refreshApplications(){
     Object.keys(_appSel).forEach(function(k){if(!live[k])delete _appSel[k]});
     var total=d.total||0;
     var pending=d.pending_count||0;
-    var dot=document.getElementById('apps-dot'),dot2=document.getElementById('apps-dot2');
-    dot.style.display=pending>0?'inline-block':'none';
-    if(dot2)dot2.style.display=pending>0?'inline-block':'none';
+    _appsCounts.evkey=pending;
+    paintAppsDots();
     var h='<table><thead><tr><th style="width:36px"><input type="checkbox" data-act="app-check-all" title="'+T('user.select_page_tip','选择本页')+'"></th>'+
       '<th>'+T('user.accounts','账号')+'</th><th class="num">'+T('user.col_pending','待审批')+'</th><th>'+T('user.col_latest','最近提交')+'</th></tr></thead><tbody>';
     if(!groups.length)h+='<tr><td colspan="4" class="empty">'+T('user.no_pending','暂无待审批申请')+'</td></tr>';
@@ -1362,38 +1367,136 @@ function batchRejectApps(){
     }).catch(function(){toast(T('msg.network_error','网络错误'),'error')});
   });
 }
-function checkApps(){
-  R.get('/admin/api/applications?limit=1').then(function(d){
-    var n=d.pending_count||0;
-    var dot=document.getElementById('apps-dot'),dot2=document.getElementById('apps-dot2');
-    dot.style.display=n>0?'inline-block':'none';
-    if(dot2)dot2.style.display=n>0?'inline-block':'none';
-    dot.title=T('user.pending_count','{n} 个待审批',{n:n});
+/* 红点显示当前可见列表的待办总数；被开关隐藏的列表不计入 */
+function paintAppsDots(){
+  var n=0;
+  if(_appsAvail.evkey)n+=_appsCounts.evkey||0;
+  if(_appsAvail.account)n+=_appsCounts.account||0;
+  if(_appsAvail.reset)n+=_appsCounts.reset||0;
+  ['apps-dot','apps-dot2'].forEach(function(id){
+    var d=document.getElementById(id);
+    if(!d)return;
+    d.style.display=n>0?'inline-block':'none';
+    d.title=T('user.pending_count','{n} 个待审批',{n:n});
   });
 }
+/* 申请页入口：
+   - EVkey 申请列表只在「EVkey 申请需审批」开启时出现；
+   - 账号注册申请列表只在「允许自助注册」关闭（注册需审核）时出现；
+   - 密码重置申请列表只在邮件验证码自助找回不可用时出现（未配 SMTP / 功能开关关闭）；
+   - 三个都关掉就隐藏「申请」入口，但数据与接口都保留，开关再打开即可恢复；
+   - 只剩一个列表时切换器仍显示，只是里面只有一个选项。 */
+function _applyAppsSwitch(){
+  var sw=document.getElementById('apps-switch');
+  if(!sw)return;
+  sw.style.display='';
+  sw.querySelectorAll('button').forEach(function(b){
+    var k=b.dataset.kind;
+    b.style.display=_appsAvail[k]?'':'none';
+    b.classList.toggle('on',k===_appsKind);
+  });
+}
+function initApplicationsNav(){
+  return R.get('/admin/api/applications/availability').then(function(d){
+    var evkeyOn=!!d.evkey,accountOn=!!d.account,resetOn=!!d.reset;
+    _appsAvail={evkey:evkeyOn,account:accountOn,reset:resetOn};
+    var nav=document.querySelector('.snav-sub .tab[data-sub="apps"]');
+    if(nav)nav.style.display=(evkeyOn||accountOn||resetOn)?'':'none';
+    if(!evkeyOn&&!accountOn&&!resetOn){
+      if(_userSub==='apps')switchUserSubTab('accounts');
+      return;
+    }
+    /* 每次进「申请」页 / 自动刷新都重新取一次可用性：设置里改了开关，切换器要跟着变。
+       当前选中的列表如果仍然可用就保留，避免自动刷新把用户切回第一个选项 */
+    if(!_appsAvail[_appsKind])_appsKind=evkeyOn?'evkey':(accountOn?'account':'reset');
+    _applyAppsSwitch();
+    checkApps();
+    if(_userSub==='apps')refreshApplications();
+  }).catch(function(){
+    /* 可用性拿不到时保持默认（仅 EVkey 列表），别因为一次网络抖动把入口藏掉 */
+    _applyAppsSwitch();
+    checkApps();
+  });
+}
+function switchAppsKind(kind){
+  if(!_appsAvail[kind]||kind===_appsKind)return;
+  _appsKind=kind;
+  var sw=document.getElementById('apps-switch');
+  if(sw)sw.querySelectorAll('button').forEach(function(b){
+    b.classList.toggle('on',b.dataset.kind===kind);
+  });
+  refreshApplications();
+}
+/* 账号注册申请列表：只列 pending_review=1 的账号，通过=启用，拒绝=仅清标记（账号保留） */
+function refreshRegistrationApplications(){
+  var page=pgPage('regapps');
+  R.get('/admin/api/registration-applications?limit='+_PER_PAGE+'&offset='+((page-1)*_PER_PAGE)).then(function(d){
+    if(d.success===false){document.getElementById('apps-area').innerHTML='<div class="empty">'+esc(d.message||T('msg.load_failed','加载失败'))+'</div>';return}
+    var rows=d.accounts||[];
+    var total=d.total||0;
+    _appsCounts.account=total;
+    var h='<table><thead><tr><th>'+T('user.accounts','账号')+'</th><th>'+T('user.reg_col_email','邮箱')+
+      '</th><th>'+T('user.reg_col_group','用户组')+'</th><th>'+T('user.reg_col_submitted','提交时间')+
+      '</th><th>'+T('core.col_action','操作')+'</th></tr></thead><tbody>';
+    if(!rows.length)h+='<tr><td colspan="5" class="empty">'+T('user.reg_none','暂无待审核的账号注册申请')+'</td></tr>';
+    rows.forEach(function(a){
+      h+='<tr><td><span class="strong">'+esc(a.name)+'</span> <span class="dim mono">#'+a.id+'</span></td>'+
+        '<td class="dim">'+esc(a.email||'-')+'</td><td>'+esc(a.group_name||'-')+'</td>'+
+        '<td class="dim">'+fmtDT(a.created_at)+'</td>'+
+        '<td><div class="acts"><button class="btn btn-sm btn-primary" data-act="reg-approve" data-id="'+a.id+'">'+T('user.approve','批准')+'</button>'+
+        '<button class="btn btn-sm btn-danger" data-act="reg-reject" data-id="'+a.id+'">'+T('user.reject','拒绝')+'</button></div></td></tr>';
+    });
+    document.getElementById('apps-area').innerHTML=h+'</tbody></table>'+pgBar('regapps',total,_PER_PAGE);
+    _pgRender['regapps']=refreshRegistrationApplications;
+    paintAppsDots();
+    if(!rows.length&&total>0&&page!==pgPage('regapps'))refreshRegistrationApplications();
+  }).catch(function(){toast(T('msg.network_error','网络错误'),'error')});
+}
+/* 单个通过/拒绝都静默（与 EVkey 申请一致），操作后刷新账号列表同步状态 */
+function approveRegistration(id){
+  R.post('/admin/api/registration-applications/'+id+'/approve',{}).then(function(d){
+    if(d.success===false){toast(d.message||T('core.op_failed','操作失败'),'error');return}
+    refreshApplications();refreshAccounts();
+  }).catch(function(){toast(T('msg.network_error','网络错误'),'error')});
+}
+function rejectRegistration(id){
+  R.post('/admin/api/registration-applications/'+id+'/reject',{}).then(function(d){
+    if(d.success===false){toast(d.message||T('core.op_failed','操作失败'),'error');return}
+    refreshApplications();refreshAccounts();
+  }).catch(function(){toast(T('msg.network_error','网络错误'),'error')});
+}
+function checkApps(){
+  var jobs=[];
+  if(_appsAvail.evkey){
+    jobs.push(R.get('/admin/api/applications?limit=1').then(function(d){
+      _appsCounts.evkey=d.pending_count||0;
+    }).catch(function(){}));
+  }
+  if(_appsAvail.account){
+    jobs.push(R.get('/admin/api/registration-applications?limit=1').then(function(d){
+      _appsCounts.account=d.total||0;
+    }).catch(function(){}));
+  }
+  if(_appsAvail.reset){
+    jobs.push(R.get('/admin/api/password-resets').then(function(d){
+      _appsCounts.reset=(d.requests||[]).length;
+    }).catch(function(){}));
+  }
+  return Promise.all(jobs).then(paintAppsDots);
+}
 
-/* ================= 密码重置申请 ================= */
+/* ================= 密码重置申请（并入「申请」页，作为第三个列表） ================= */
 /* 用户只能提交申请，新口令一律由这里批准时随机生成：明文只在批准响应里出现一次，
    所以必须走 showSecret（带复制按钮的弹窗），不能塞进会自动消失的 toast */
-function _paintResetDot(n){
-  var dot=document.getElementById('resets-dot');
-  if(!dot)return;
-  dot.style.display=n>0?'inline-block':'none';
-  dot.title=T('reset.pending_count','{n} 个待处理申请',{n:n});
-}
-/* 启动时拉一次待办数：不点进子页也能看到侧栏角标（与 checkApps 同一口径） */
-function checkResets(){
-  R.get('/admin/api/password-resets').then(function(d){
-    _paintResetDot((d.requests||[]).length);
-  }).catch(function(){});
-}
 function refreshPasswordResets(){
-  var area=document.getElementById('resets-area');
+  if(_appsKind!=='reset')return;
+  var area=document.getElementById('apps-area');
   if(!area)return;
   R.get('/admin/api/password-resets').then(function(d){
     if(d.success===false){area.innerHTML='<div class="empty">'+esc(d.message||T('msg.load_failed','加载失败'))+'</div>';return}
     var items=d.requests||[];
-    _paintResetDot(items.length);
+    _appsCounts.reset=items.length;
+    paintAppsDots();
     var h='<table><thead><tr><th>'+T('user.accounts','账号')+'</th><th class="num">UID</th>'+
       '<th>'+T('reset.email','注册邮箱')+'</th><th>'+T('reset.col_time','提交时间')+'</th>'+
       '<th class="col-act">'+T('core.col_action','操作')+'</th></tr></thead><tbody>';

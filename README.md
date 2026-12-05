@@ -58,7 +58,7 @@ data/einkviews.db-shm    # 共享内存索引
 - **不碰 SQLite**：数据库在 `create_app` 阶段就被停用，所有数据库调用直接抛 `DatabaseUnavailable`，连 `data/` 目录都不会创建（对齐 Serverless 只读文件系统）
 - **不开缓存**：`modules/cache/cache.py` 被停用，字体每次实时加载，LRU 池一个条目都不写
 - **不起后台线程**：无统计刷盘线程、无请求日志中间件、无限流中间件、无管理面板路由
-- **首页走边缘**：`vercel.json` 把 `/` 直接指到静态文件 `public/pages/index.html`，该请求完全不经过 Python 函数（零冷启动）。这个文件是「Vercel 静态直出版」——凡是随环境变化的文案/入口，文件里存的都是 **Vercel 版**并用 `<!-- 名字:start -->…<!-- 名字:end -->` 锚点包住，所以静态直出时不会出现指向 `/login` 的死链（`/admin` 路由只在 `run.py` 下存在）。目前有两个锚点：副标题 `env-note`（Vercel 上显示「eInkViews is working on Vercel」，本地显示「eInkViews is working!」）与 footer `admin-entry`（静态文件里为空，本地才注入「登录 / 注册」）；本地 dev/prod 下 `/` 路由按 `template_routes._LOCAL_BLOCKS` 改写这些块
+- **首页走边缘**：`vercel.json` 把 `/` 直接指到静态文件 `public/pages/index.html`，该请求完全不经过 Python 函数（零冷启动）。这个文件是「Vercel 静态直出版」——凡是随环境变化的文案/入口，文件里存的都是 **Vercel 版**并用 `<!-- 名字:start -->…<!-- 名字:end -->` 锚点包住，所以静态直出时不会出现指向 `/login` 的死链（`/admin` 路由只在 `run.py` 下存在）。目前有两个锚点：副标题 `env-note`（Vercel 上显示「eInkViews is working on Vercel」，本地显示「eInkViews is working!」）与 footer `admin-entry`（静态文件里为空，本地才注入「登录 / 注册」，关闭注册后只注入「登录」）；本地 dev/prod 下 `/` 路由按 `template_routes._LOCAL_BLOCKS` 改写这些块
 - 鉴权走**单 key**：只需配置环境变量 `EVKEY`，请求头带上 `evkey` 即可；也支持 URL 查询参数 `?evkey=...`（请求头优先，query 兜底，便于浏览器地址栏与老固件直接取图）
 - 图像处理全部使用 `io.BytesIO`，禁止本地临时文件写入
 - **装的是最小依赖集**：Vercel 构建只装 `requirements.txt`（`@vercel/python` 只认它），里面只有 Serverless 链路真正用得到的库——`cachetools` / `uvicorn` / `PyJWT` / `redis` 都在 `requirements-local.txt`；而且四者都只在真正需要时才被导入（`cachetools` 在字体与鉴权缓存的构建函数内、`uvicorn` 在 `run_core` 函数内、`PyJWT` 在会话签发/校验函数内、`redis` 在配置了 `REDIS_URL` 且建连时），Serverless 侧一律碰不到。这条保证由 `.trae/tests/test_app_smoke.py` 的 `ServerlessEntryTest` 在独立进程里断言（`app.py` 的导入链拿不到 redis / uvicorn / jwt / cachetools / `modules.run_core` / 本地后台线程模块），以后有人加一句模块级可选依赖导入就会红
@@ -71,8 +71,8 @@ data/einkviews.db-shm    # 共享内存索引
 | `EVKEY` | 无 | 全部模式 | 鉴权密钥。未配置时所有需鉴权请求返回 401（fail-closed） |
 | `AUTH_ENABLE` | 开启 | `prod` / `vercel` | 设为 `0` / `false` / `no` 关闭鉴权（关闭后接口裸奔，不推荐）；`dev` 强制关闭，不受此变量影响 |
 | `PORT` | `5000` | 本地（`run.py`） | 监听端口，固定绑定 `0.0.0.0`；Vercel 由平台注入，无需配置 |
-| `JWT_SECRET` | 进程内随机值 | 本地（`run.py`） | 管理面板会话 JWT 的签名密钥（`HS256`）。未配置时每次启动随机生成，重启后旧会话全部失效，启动摘要会显式告警 |
-| `JWT_EXPIRY_HOURS` | `24` | 本地（`run.py`） | 管理面板会话有效期（小时） |
+| `JWT_SECRET` | 自动生成 | 本地（`run.py`） | 管理面板会话 JWT 的签名密钥（`HS256`）。**无需手动配置**：未设置时首次启动自动生成并写入 `data/session_secret`，重启后读回同一份，登录态（含「保持登录」）不会因重启失效 |
+| `JWT_EXPIRY_HOURS` | `24` | 本地（`run.py`） | 未勾选「保持登录」时的会话上限（小时）；勾选后的天数由面板设置项「保持登录天数」控制，`0` = 永久 |
 | `PYTHONDONTWRITEBYTECODE` | `1` | 本地（`run.py`） | `run.py` 启动时自行设置，禁止生成 `__pycache__` |
 
 Vercel 侧只需配置前两个（`EVKEY` 必填，`AUTH_ENABLE` 可选）：`PORT` 由平台注入，`JWT_SECRET` / `JWT_EXPIRY_HOURS` 只服务于本地管理面板，而 Vercel 模式下没有面板路由，配了也不会被用到。
@@ -155,6 +155,7 @@ python -B -m unittest discover -s .trae/tests
   - ③ 被删的组若正担任**默认注册组**，这个标记随删除的落点走：转移 → 跟着转到目标组；连带删除 → 落到内置兜底用户组。目标组是管理组时不能继承该标记（否则不带激活码注册一次就是管理员）
   - 删除时面板会先询问：**把该组账号转移到另一个用户组**（`?transfer_to=新组id`，返回 `transferred` 数量），或**连同账号一起彻底删除**（不带 `transfer_to`，按外键级联删掉账号与 evkey），还需要输入组名二次确认。该组的激活码会被一并清理、指向它的账号到期回落组归零；**不允许把账号转移到管理组**（转进管理组等于批量授予后台权限）
 - **自助注册落组**（`POST /admin/api/auth/register`）：不带激活码时进入「默认注册用户组」——在面板用户组列表点「设为默认」即可切换（底层配置项 `REGISTER_DEFAULT_GROUP_ID`，`0` = 内置 `Free` 组，当前默认组在列表里带蓝色小圆点）。**管理组不能设为默认注册组**（按钮置灰、接口拒绝）。配置的组被删掉时自动回落 `Free`、两者都缺则现场重建，不把组 id 写死——写死会在组被删后撞 `FOREIGN KEY constraint failed`，导致谁都注册不进来
+- **注册的两个独立开关**（设置 → 鉴权）：「允许注册」是总开关，关闭后全站禁止注册——首页页脚只显示「登录」、登录页移除注册链接、`/register` 跳回登录页、注册接口直接 403，账号只能由管理员手动添加；「允许自助注册」是免审核开关，关闭后注册仍然开放，但新账号以「待审核」状态落库（禁用），管理员在「用户 → 账号」批量/单个启用后才可登录；填了激活码的注册视为管理员已授权，直接可用
 - **权限记录**（面板账号列表「权限记录」按钮 / 用户控制台与面板「我的」页的同名卡片）：一张 `account_membership_logs` 表统管会员属性的四类变动——`set`（管理端改组 / 改到期日 / 改回落组，含批量转移，可填原因）、`activate`（激活码开通）、`expire`（到期自动归位）。记录存变动前后快照（用户组 + 到期日 + 回落组）与操作人、时间，两端都只读；管理端 `GET /admin/api/accounts/{id}/membership-logs`（配合 `PUT /admin/api/accounts/{id}` 改会员属性），用户端只看自己 `GET /admin/api/my/membership-logs`。无变化不写记录
 - **激活码**（面板「用户 → 激活码」子标签，与用户组卡片平齐，独立管理）：`GET/POST /admin/api/activation-codes`（列表支持 `?group_id=` / `?status=` 筛选，返回每行的目标用户组与状态）、`PUT/DELETE /admin/api/activation-codes/{id}`。生成时**选择目标用户组**，注册页填入即进入该组（注册页直接填激活码，选填）。可设**可激活账号数**（`0` = 不限、永不销毁；有限次的码用满即销毁）、**有效日期**（留空 = 码永不过期）、**账号有效期**（自激活当日起 N 天，`0` = 永久）、**到期回落组**（到期自动转入该组，留空 = 仅标记过期、不转移）与**「允许同一账号反复激活」开关**（默认关闭）
   - **允许反复激活**（每张码一个开关，生成时勾选、列表里点「重复激活」徽章即可切换）：开启后同一账号可以反复输入这张码，到期日**在现有到期日上叠加**（未用完的天数不丢，已过期则从今天起算；账号当前是永久或首次被限期码激活都从今天起算），**每次激活照常占一个可激活账号名额**——所以设了上限的码会被一个账号自己用光、用满后立即销毁。适合「续费码」场景；关掉开关后该账号最多再激活一次（开启期间的激活没留记录，无从追溯）

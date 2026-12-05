@@ -11,17 +11,79 @@ from modules.database.core import is_db_available
 from modules.utils import metrics as _metrics
 
 _JWT_SECRET_ENV = os.environ.get('JWT_SECRET') or ''
-# 没配 JWT_SECRET 时只能退回进程内随机值：能跑，但会话密钥随进程消亡，
-# 每次重启都让全部登录态失效（多实例部署还会互相不认）。启动摘要会就此告警。
-JWT_SECRET = _JWT_SECRET_ENV or secrets.token_hex(32)
+# 会话密钥的兜底值不再只活在内存里：未配置 JWT_SECRET 时自动生成一次并落到
+# `data/session_secret`，重启后读回同一份，登录态（含「保持登录」）才不会每次重启就失效。
+# 写盘失败（如 Vercel 只读文件系统）才退回进程内随机值，此时会话本也只在实例存活期内有意义。
+_SECRET_FILE_NAME = 'session_secret'
+_secret_lock = threading.Lock()
+_jwt_secret_cache = None
 JWT_ALGORITHM = 'HS256'
 JWT_EXPIRY_HOURS = int(os.environ.get('JWT_EXPIRY_HOURS', '24'))
 SESSION_COOKIE_NAME = 'ink_session'
+# 「保持登录」且设置天数为 0（永久）时给 Cookie 的寿命：浏览器自身会把它钳到上限
+# （Chrome 为 400 天），真正「无限」由 JWT 不带 exp 保证
+_FOREVER_COOKIE_SECONDS = 10 * 365 * 24 * 3600
 
 
-def uses_ephemeral_jwt_secret():
-    """会话密钥是否为进程内随机兜底值（未配置 JWT_SECRET 环境变量）"""
-    return not _JWT_SECRET_ENV
+def _secret_file_path():
+    """会话密钥文件路径；数据库不可用（Vercel）时返回空串，不解析路径也不建目录"""
+    from modules.database.core import db_path
+    path = db_path()
+    return os.path.join(os.path.dirname(path), _SECRET_FILE_NAME) if path else ''
+
+
+def _jwt_secret():
+    """会话签名密钥：环境变量优先，其次 data/session_secret（首次自动生成并落盘）"""
+    global _jwt_secret_cache
+    if _JWT_SECRET_ENV:
+        return _JWT_SECRET_ENV
+    if _jwt_secret_cache:
+        return _jwt_secret_cache
+    with _secret_lock:
+        if _jwt_secret_cache:
+            return _jwt_secret_cache
+        path = _secret_file_path()
+        if path:
+            try:
+                with open(path, 'r', encoding='utf-8') as fh:
+                    saved = fh.read().strip()
+                if saved:
+                    _jwt_secret_cache = saved
+                    return saved
+            except OSError:
+                pass
+            try:
+                generated = secrets.token_hex(32)
+                try:
+                    # O_EXCL + 0600：多进程同时首次启动时只有一个能创建，其余读它写好的
+                    # 那份；各写各的会让另一边签发的会话全部解不开。Windows 会忽略权限位
+                    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                except FileExistsError:
+                    with open(path, 'r', encoding='utf-8') as fh:
+                        saved = fh.read().strip()
+                    if not saved:
+                        raise OSError('会话密钥文件为空')
+                    _jwt_secret_cache = saved
+                    return saved
+                try:
+                    os.write(fd, generated.encode('utf-8'))
+                finally:
+                    os.close(fd)
+                _jwt_secret_cache = generated
+                return generated
+            except OSError:
+                pass
+        _jwt_secret_cache = secrets.token_hex(32)
+        return _jwt_secret_cache
+
+
+def _remember_days():
+    """「保持登录」的会话天数（面板可改）；0 = 永久。非法值按 30 天处理"""
+    try:
+        days = int(getattr(config, 'JWT_REMEMBER_DAYS', 30))
+    except (TypeError, ValueError):
+        days = 30
+    return max(days, 0)
 
 
 _auth_cache = None
@@ -55,23 +117,29 @@ def _get_auth_cache():
         return _auth_cache
 
 
-def create_session_token(user_id):
+def create_session_token(user_id, remember=False):
     # PyJWT 只在会话 Cookie 上用（本地/单实例才有面板登录），所以延迟到函数内导入：
     # Vercel 侧走 evkey 鉴权、从不发会话，把 import 放模块级会让它白装一个包
     # （app.py 的导入链会经过本模块，模块级导入即 ImportError）。
     import jwt
+    now = int(time.time())
     payload = {
         'user_id': user_id,
-        'iat': int(time.time()),
-        'exp': int(time.time()) + JWT_EXPIRY_HOURS * 3600,
+        'iat': now,
     }
-    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+    days = _remember_days() if remember else 0
+    if not remember:
+        payload['exp'] = now + JWT_EXPIRY_HOURS * 3600
+    elif days > 0:
+        payload['exp'] = now + days * 86400
+    # remember 且 days == 0：不写 exp 即「永久有效」，与设置里的 0 = 无限保持一致
+    return jwt.encode(payload, _jwt_secret(), algorithm=JWT_ALGORITHM)
 
 
 def decode_session_token(token):
     import jwt
     try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        payload = jwt.decode(token, _jwt_secret(), algorithms=[JWT_ALGORITHM])
         return payload.get('user_id')
     except (jwt.ExpiredSignatureError, jwt.InvalidTokenError):
         return None
@@ -89,16 +157,31 @@ def is_https_request(request):
     return request.url.scheme == 'https'
 
 
-def set_session_cookie(response: Response, token: str, secure=False):
-    response.set_cookie(
+def session_cookie_max_age(remember=False):
+    """会话 Cookie 的 Max-Age（秒）；None = 浏览器会话 Cookie（关闭浏览器即失效）
+
+    不勾「保持登录」时不写 Max-Age：这正是复选框语义——保持登录才跨浏览器重启保留。
+    勾选且天数为 0 时用一个足够大的值（浏览器会自行钳制），永久由 JWT 不写 exp 保证。
+    """
+    if not remember:
+        return None
+    days = _remember_days()
+    return days * 86400 if days > 0 else _FOREVER_COOKIE_SECONDS
+
+
+def set_session_cookie(response: Response, token: str, secure=False, remember=False):
+    kwargs = dict(
         key=SESSION_COOKIE_NAME,
         value=token,
         httponly=True,
         secure=secure,
         samesite='lax',
-        max_age=JWT_EXPIRY_HOURS * 3600,
         path='/',
     )
+    max_age = session_cookie_max_age(remember)
+    if max_age is not None:
+        kwargs['max_age'] = max_age
+    response.set_cookie(**kwargs)
 
 
 def clear_session_cookie(response: Response):

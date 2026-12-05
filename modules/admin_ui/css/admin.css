@@ -198,6 +198,11 @@ input[type=checkbox]:disabled{opacity:.45;cursor:not-allowed}
 .btn-danger{color:var(--red)}
 .btn-danger:hover{background:var(--ds-red-100)}
 .btn-sm{height:26px;padding:0 8px;font-size:12px}
+/* 胶囊切换器：两个互斥视图的切换（申请页的 EVkey / 账号注册）。高度与 .btn-sm 对齐 */
+.seg{display:inline-flex;align-items:center;height:26px;padding:2px;border-radius:999px;background:var(--ds-gray-alpha-200)}
+.seg button{appearance:none;border:0;background:transparent;height:22px;padding:0 10px;border-radius:999px;font:inherit;font-size:12px;color:var(--fg2);cursor:pointer;transition:background var(--motion-fast),color var(--motion-fast)}
+.seg button:hover{color:var(--fg)}
+.seg button.on{background:var(--ds-background-100);color:var(--fg);box-shadow:0 1px 2px var(--ds-gray-alpha-300)}
 /* .btn-ghost 在共享层（两个外壳都用它） */
 /* 原生 <input type="file"> 的按钮部分是浏览器内部控件（::file-selector-button），
    套不上 .btn 的圆角/字重/hover，各浏览器渲染还互不一致。改为隐藏原生 input、

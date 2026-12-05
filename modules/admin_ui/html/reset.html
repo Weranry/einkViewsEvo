@@ -10,7 +10,7 @@
 body{font-family:var(--sans);background:var(--bg);display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;color:var(--fg)}
 .card{background:var(--ds-background-100);border-radius:var(--r-md);padding:40px 32px;width:400px;max-width:100%;box-shadow:var(--sh-2)}
 .card h1{font-size:24px;font-weight:600;letter-spacing:-.6px;margin-bottom:4px}
-.card p{font-size:14px;color:var(--fg2);margin-bottom:24px}
+.card p{font-size:14px;color:var(--fg2);margin-bottom:24px;line-height:1.6}
 input,button{font-family:inherit;font-size:inherit}
 .input{width:100%;height:40px;padding:0 16px;border:none;border-radius:var(--r-sm);font-size:14px;outline:none;margin-bottom:16px;box-shadow:inset 0 0 0 1px var(--ds-gray-alpha-500);background:var(--ds-background-100);color:var(--fg)}
 .input:hover{box-shadow:inset 0 0 0 1px var(--ds-gray-alpha-600)}
@@ -18,29 +18,135 @@ input,button{font-family:inherit;font-size:inherit}
 .btn{display:block;width:100%;height:40px;border:none;border-radius:var(--r-sm);font-size:14px;font-weight:500;cursor:pointer;transition:all var(--motion-fast)}
 .btn-primary{background:var(--ds-gray-1000);color:var(--ds-background-100)}
 .btn-primary:hover{background:var(--ds-gray-900)}
-.footer{margin-top:16px;font-size:12px;color:var(--fg2);text-align:center}
+.btn-ghost{width:auto;padding:0 14px;white-space:nowrap;background:var(--ds-background-100);color:var(--fg);box-shadow:inset 0 0 0 1px var(--ds-gray-alpha-500)}
+.btn-ghost:hover{box-shadow:inset 0 0 0 1px var(--ds-gray-alpha-600)}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;margin-bottom:16px}
+.row .input{margin-bottom:0}
+.footer{margin-top:16px;font-size:12px;color:var(--fg2);text-align:center;line-height:1.8}
 .footer a{color:var(--fg);text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--fg3)}
 .footer a:hover{text-decoration-color:var(--fg)}
+.account-block{margin-top:20px;padding-top:20px;border-top:1px solid var(--line)}
+.account-block p{margin-bottom:12px}
 </style>
 {{THEME_INIT}}
 </head>
 <body>
 <div class="card">
   <h1>{{T:reset.title}}</h1>
-  <input class="input" id="name-input" placeholder="{{T:auth.username}}" autocomplete="off">
-  <input class="input" id="email-input" type="email" placeholder="{{T:reset.email}}" autocomplete="off">
-  <button class="btn btn-primary" id="submit-btn" data-act="reset">{{T:reset.submit}}</button>
-  <p id="reset-ok" hidden>{{T:reset.success}}</p>
-  <div class="footer"><a href="/login">{{T:auth.back_login}}</a></div>
+  <p id="reset-subtitle">{{T:reset.subtitle}}</p>
+
+  <div id="code-block" hidden>
+    <input class="input" id="name-input" placeholder="{{T:auth.username}}" autocomplete="off">
+    <input class="input" id="email-input" type="email" placeholder="{{T:reset.email}}" autocomplete="off">
+    <div class="row">
+      <input class="input" id="code-input" placeholder="{{T:reset.code}}" autocomplete="one-time-code">
+      <button class="btn btn-ghost" id="send-code-btn" data-act="send-code">{{T:reset.send_code}}</button>
+    </div>
+    <input class="input" id="new-password" type="password" placeholder="{{T:reset.new_password}}" autocomplete="new-password">
+    <input class="input" id="new-password2" type="password" placeholder="{{T:reset.confirm_password}}" autocomplete="new-password">
+    <button class="btn btn-primary" id="code-submit-btn" data-act="reset-code">{{T:reset.reset_btn}}</button>
+    <p id="code-ok" hidden></p>
+  </div>
+
+  <div id="admin-block">
+    <input class="input" id="admin-name" placeholder="{{T:auth.username}}" autocomplete="off">
+    <input class="input" id="admin-email" type="email" placeholder="{{T:reset.email}}" autocomplete="off">
+    <button class="btn btn-primary" id="admin-submit-btn" data-act="reset">{{T:reset.submit}}</button>
+    <p id="reset-ok" hidden>{{T:reset.success}}</p>
+  </div>
+
+  <div class="footer">
+    <a href="/login">{{T:auth.back_login}}</a>
+    <span id="forgot-wrap" hidden> · <a href="#" data-act="show-account">{{T:reset.forgot_account}}</a></span>
+    <span id="admin-fallback-wrap" hidden> · <a href="#" data-act="show-admin">{{T:reset.admin_fallback}}</a></span>
+  </div>
+
+  <div class="account-block" id="account-block" hidden>
+    <p>{{T:reset.account_hint}}</p>
+    <input class="input" id="account-email" type="email" placeholder="{{T:reset.account_email}}" autocomplete="off">
+    <button class="btn btn-primary" data-act="account-list">{{T:reset.send_accounts}}</button>
+  </div>
 </div>
 <script type="application/json" id="i18n-data">{{I18N}}</script>
 <script>{{SHARED_UI_JS}}</script>
 <script>
-async function doReset(btn){
+var _mailOptions={reset_code:false,account_list:false};
+var _codeTimer=null;
+
+function showBlock(id,show){var el=document.getElementById(id);if(el)el.hidden=!show}
+
+async function loadMailOptions(){
+  try{
+    var r=await fetch('/admin/api/auth/mail-options');
+    var d=await r.json();
+    _mailOptions=d||_mailOptions;
+  }catch(e){}
+  showBlock('code-block',!!_mailOptions.reset_code);
+  showBlock('admin-block',!_mailOptions.reset_code);
+  showBlock('forgot-wrap',!!_mailOptions.account_list);
+  showBlock('admin-fallback-wrap',!!_mailOptions.reset_code);
+  var sub=document.getElementById('reset-subtitle');
+  if(sub)sub.textContent=_mailOptions.reset_code
+    ? T('reset.subtitle_code','输入账号与注册邮箱获取验证码，验证后设置新密码。')
+    : T('reset.subtitle_admin','邮件找回暂未开启，提交申请后由管理员核实并发放一次性临时密码。');
+}
+
+async function sendCode(btn){
   var name=document.getElementById('name-input').value.trim();
   var email=document.getElementById('email-input').value.trim();
   if(!name){toast(T('login.need_username','请输入用户名'),'error');document.getElementById('name-input').focus();return}
   if(!email){toast(T('reset.need_email','请填写注册邮箱'),'error');document.getElementById('email-input').focus();return}
+  if(email.indexOf('@')<0){toast(T('register.bad_email','邮箱格式不正确'),'error');return}
+  btn.disabled=true;
+  try{
+    var r=await fetch('/admin/api/auth/reset-code/request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:name,email:email})});
+    var d=await r.json();
+    if(r.ok&&d.success){
+      toast(d.message||T('reset.code_requested','如果账号与邮箱匹配，验证码已发送'),'success');
+      var left=60;
+      btn.textContent=T('reset.resend','{seconds}s 后重发',{seconds:left});
+      if(_codeTimer)clearInterval(_codeTimer);
+      _codeTimer=setInterval(function(){
+        left-=1;
+        if(left<=0){clearInterval(_codeTimer);_codeTimer=null;btn.disabled=false;btn.textContent=T('reset.send_code','获取验证码');return}
+        btn.textContent=T('reset.resend','{seconds}s 后重发',{seconds:left});
+      },1000);
+    }else{
+      btn.disabled=false;
+      toast(d.message||T('reset.code_failed','发送失败'),'error');
+    }
+  }catch(e){btn.disabled=false;toast(T('msg.network_error','网络错误'),'error')}
+}
+
+async function doResetCode(btn){
+  var name=document.getElementById('name-input').value.trim();
+  var code=document.getElementById('code-input').value.trim();
+  var pwd=document.getElementById('new-password').value;
+  var pwd2=document.getElementById('new-password2').value;
+  if(!name){toast(T('login.need_username','请输入用户名'),'error');return}
+  if(!code){toast(T('reset.need_code','请填写验证码'),'error');document.getElementById('code-input').focus();return}
+  if(!pwd){toast(T('reset.need_new_password','请填写新密码'),'error');return}
+  if(pwd.length<6){toast(T('auth.pw_short','密码至少 6 位'),'error');return}
+  if(pwd!==pwd2){toast(T('auth.pw_mismatch','两次输入的密码不一致'),'error');return}
+  btnBusy(btn,true,T('auth.submitting','提交中…'));
+  try{
+    var r=await fetch('/admin/api/auth/reset-code/confirm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:name,code:code,password:pwd})});
+    var d=await r.json();
+    if(r.ok&&d.success){
+      toast(d.message||T('reset.code_done','密码已重置，即将跳转登录…'),'success');
+      var ok=document.getElementById('code-ok');
+      if(ok){ok.hidden=false;ok.textContent=d.message||T('reset.code_done','密码已重置，即将跳转登录…')}
+      setTimeout(function(){window.location.href='/login'},1800);
+    }else{btnBusy(btn,false);toast(d.message||T('reset.code_invalid','验证码无效或已过期'),'error')}
+  }catch(e){btnBusy(btn,false);toast(T('msg.network_error','网络错误'),'error')}
+}
+
+async function doReset(btn){
+  var name=document.getElementById('admin-name').value.trim();
+  var email=document.getElementById('admin-email').value.trim();
+  if(!name){toast(T('login.need_username','请输入用户名'),'error');document.getElementById('admin-name').focus();return}
+  if(!email){toast(T('reset.need_email','请填写注册邮箱'),'error');document.getElementById('admin-email').focus();return}
   btnBusy(btn,true,T('auth.submitting','提交中…'));
   try{
     var r=await fetch('/admin/api/auth/reset-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:name,email:email})});
@@ -48,15 +154,37 @@ async function doReset(btn){
     if(r.ok&&d.success){
       document.getElementById('reset-ok').hidden=false;
       toast(T('reset.success','申请已提交，请等待管理员核实并发放一次性临时密码'),'success');
-    } else {toast(d.message||T('reset.failed','提交失败'),'error')}
+    }else{toast(d.message||T('reset.failed','提交失败'),'error')}
   }catch(e){toast(T('msg.network_error','网络错误'),'error')}
   btnBusy(btn,false);
 }
+
+async function sendAccountList(btn){
+  var email=document.getElementById('account-email').value.trim();
+  if(!email){toast(T('reset.need_email','请填写注册邮箱'),'error');document.getElementById('account-email').focus();return}
+  if(email.indexOf('@')<0){toast(T('register.bad_email','邮箱格式不正确'),'error');return}
+  btnBusy(btn,true,T('auth.submitting','提交中…'));
+  try{
+    var r=await fetch('/admin/api/auth/account-list',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email})});
+    var d=await r.json();
+    if(r.ok&&d.success)toast(d.message||T('reset.account_sent','如果该邮箱下有账号，列表已发送，请注意查收'),'success');
+    else toast(d.message||T('reset.account_failed','发送失败'),'error');
+  }catch(e){toast(T('msg.network_error','网络错误'),'error')}
+  btnBusy(btn,false);
+}
+
 document.addEventListener('click',function(e){
-  var el=e.target.closest('[data-act="reset"]');
-  if(el)doReset(el);
+  var el=e.target.closest?e.target.closest('[data-act]'):null;
+  if(!el)return;
+  var act=el.getAttribute('data-act');
+  if(act==='send-code')sendCode(el);
+  else if(act==='reset-code')doResetCode(el);
+  else if(act==='reset')doReset(el);
+  else if(act==='account-list')sendAccountList(el);
+  else if(act==='show-account'){e.preventDefault();showBlock('account-block',true)}
+  else if(act==='show-admin'){e.preventDefault();showBlock('code-block',false);showBlock('admin-block',true);var sub=document.getElementById('reset-subtitle');if(sub)sub.textContent=T('reset.subtitle_admin','邮件找回暂未开启，提交申请后由管理员核实并发放一次性临时密码。')}
 });
-document.getElementById('email-input').addEventListener('keydown',function(e){if(e.key==='Enter')doReset(document.getElementById('submit-btn'))});
+loadMailOptions();
 </script>
 </body>
 </html>

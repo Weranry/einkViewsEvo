@@ -104,3 +104,11 @@ def reject(request_id, admin_name):
         "UPDATE password_reset_requests SET status = 'rejected', handled_by = ?, "
         "handled_at = datetime('now') WHERE id = ? AND status = 'pending'",
         (admin_name, request_id), commit=True, rowcount=True))
+
+
+def cancel_pending_for_account(account_id, handled_by='self-service'):
+    """用户已通过邮箱验证码自助改密：把还没处理的申请单收掉，避免管理员再发临时密码。"""
+    return _exec(
+        "UPDATE password_reset_requests SET status = 'rejected', handled_by = ?, "
+        "handled_at = datetime('now') WHERE account_id = ? AND status = 'pending'",
+        (handled_by, int(account_id)), commit=True, rowcount=True)

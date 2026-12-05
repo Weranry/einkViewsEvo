@@ -3,7 +3,7 @@ import re
 
 from modules.utils.request_input import int_field as _int_field, read_json_body as _body
 
-# 登录页「注册新账号」入口的标记块：EVKEY_REGISTRATION_ENABLED=False 时整段剔除，
+# 登录页「注册新账号」入口的标记块：REGISTRATION_ENABLED=False 时整段剔除，
 # 避免出现指向已关闭注册页的死链（与首页 admin-entry 同一套做法）
 _REGISTER_LINK_RE = re.compile(r'\s*<!--\s*register-link:start\s*-->.*?<!--\s*register-link:end\s*-->', re.S)
 

@@ -1,4 +1,7 @@
 import asyncio
+import secrets
+import threading
+import time
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -53,17 +56,21 @@ async def auth_login(request: Request):
         await login_guard.record_failure(guard_keys)
         return error_response(t_req(request, 'login.bad_credentials'), 401)
     await login_guard.record_success(guard_keys)
-    token = create_session_token(acct['id'])
+    # 「保持登录」勾选与否决定会话寿命：不勾 = 浏览器会话 Cookie（24 小时 JWT 上限）；
+    # 勾选 = 按面板设置的 JWT_REMEMBER_DAYS 持久化，0 表示永久
+    remember = bool(body.get('remember'))
+    token = create_session_token(acct['id'], remember=remember)
     from modules.database.groups import is_admin_user
     is_admin = is_admin_user(acct)
     resp = JSONResponse({'success': True, 'is_admin': is_admin, 'account_name': acct['name'], 'group_name': acct['group_name'], 'must_change_password': bool(acct.get('must_change_password', 0))})
-    set_session_cookie(resp, token, secure=is_https_request(request))
+    set_session_cookie(resp, token, secure=is_https_request(request), remember=remember)
     return resp
 
 @router.post('/api/auth/register')
 async def auth_register(request: Request):
     import config
-    if not getattr(config, 'EVKEY_REGISTRATION_ENABLED', True):
+    # 总开关：关闭后全站禁止注册（首页/登录页入口、注册页、本接口三处一起拦）
+    if not getattr(config, 'REGISTRATION_ENABLED', True):
         return error_response(t_req(request, 'register.disabled'), 403)
     body = await _body(request)
     if body is None: return error_response(t_req(request, 'msg.bad_json'), 400)
@@ -75,12 +82,12 @@ async def auth_register(request: Request):
     if not username: return error_response(t_req(request, 'login.need_username'), 400)
     if not email or '@' not in email: return error_response(t_req(request, 'user.need_valid_email'), 400)
     if not password or len(password) < 6: return error_response(t_req(request, 'auth.pw_short'), 400)
-    from modules.database.accounts import create_account, get_account_by_name, is_numeric_identifier
+    from modules.database.accounts import create_account, account_name_exists, is_numeric_identifier
     from modules.database.groups import ensure_register_group, group_is_admin_category
     # 纯数字用户名会把「按 uid 登录」的入口堵死，注册时直接拒绝
     if is_numeric_identifier(username):
         return error_response(t_req(request, 'register.name_numeric'), 400)
-    if get_account_by_name(username):
+    if account_name_exists(username):
         return error_response(t_req(request, 'register.name_taken'), 409)
 
     from modules.database.activations import redeem, refund, expiry_after, purge_if_exhausted
@@ -105,11 +112,15 @@ async def auth_register(request: Request):
         group_id = ensure_register_group()
     if not group_id:
         return error_response(t_req(request, 'register.group_create_failed'), 400)
+    # 「允许自助注册」关闭时，未用激活码的新账号进入待审核：以禁用状态落库，
+    # 管理员在「用户 → 账号」启用（= 审核通过）后才能登录。激活码是管理员发放的，
+    # 视为已授权，直接启用，不进入待审核。
+    pending = not getattr(config, 'EVKEY_REGISTRATION_ENABLED', True) and not code
     try:
         # 建号要算一次 pbkdf2，同样下放线程，别让注册把事件循环占住
         aid = await asyncio.to_thread(
             create_account, username, password, group_id, note, expires_on,
-            fallback_group_id, email)
+            fallback_group_id, email, 1 if pending else 0)
     except Exception as e:
         # 建号失败要把激活码名额还回去，否则用户白扣一次
         if code:
@@ -121,7 +132,26 @@ async def auth_register(request: Request):
         # 权限记录：新账号的会员属性完全来自这张码（old 为空快照）
         from modules.database.membership import get_membership, log_change
         log_change(aid, 'activate', None, get_membership(aid), '注册时使用激活码开通', '')
-    return JSONResponse({'success': True, 'id': aid, 'message': t_req(request, 'register.done')})
+    # 待审核账号：发一封「申请已收到」，并把提示语换成「结果会通过邮件告知」。
+    # 邮件开关关闭时保持原来的提示，不承诺发信。
+    mail_review = False
+    if pending:
+        from modules.mail.settings import feature_enabled
+        mail_review = await asyncio.to_thread(
+            feature_enabled, 'MAIL_FEATURE_REGISTER_REVIEW')
+        if mail_review:
+            from modules.mail.service import notify_registration_pending
+            await asyncio.to_thread(
+                notify_registration_pending,
+                {'id': aid, 'name': username, 'email': email})
+    msg_key = ('register.pending_mail' if mail_review else 'register.pending') if pending \
+        else 'register.done'
+    return JSONResponse({
+        'success': True,
+        'id': aid,
+        'pending_review': bool(pending),
+        'message': t_req(request, msg_key),
+    })
 
 @router.post('/api/auth/reset-request')
 async def auth_reset_request(request: Request):
@@ -162,6 +192,193 @@ async def auth_reset_request(request: Request):
     # 顺手解掉登录维度的锁定：能证明是本人，就不该再被旧的失败计数挡在门外
     await login_guard.record_success([f'user:{username.lower()}'])
     return ok_message
+
+# ---- 邮件自助找回：账号列表 / 验证码 ----
+
+_RESET_PURPOSE = 'reset_password'
+# 简单的按 IP 频次限制：邮件轰炸的主要入口是「换不同邮箱反复触发」，
+# 邮箱维度的冷却挡不住，所以再加一层进程内计数。多实例各自计数，够用且零依赖。
+_ip_hits = {}
+_ip_lock = threading.Lock()
+
+
+def _allow_ip(ip, bucket, limit, window_seconds):
+    now = time.time()
+    key = (bucket, ip or '')
+    with _ip_lock:
+        hits = [t for t in _ip_hits.get(key, []) if now - t < window_seconds]
+        if len(hits) >= limit:
+            _ip_hits[key] = hits
+            return False
+        hits.append(now)
+        _ip_hits[key] = hits
+        # 顺手清掉过老的键，避免长时间运行后字典只增不减
+        if len(_ip_hits) > 2000:
+            for k in [k for k, v in _ip_hits.items() if not v or now - v[-1] > 3600]:
+                _ip_hits.pop(k, None)
+    return True
+
+
+def _recent_utc(value, seconds):
+    """库里的 UTC 字符串是否在最近 N 秒内。"""
+    if not value:
+        return False
+    import datetime
+    try:
+        stamp = datetime.datetime.strptime(str(value), '%Y-%m-%d %H:%M:%S')
+    except ValueError:
+        return False
+    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    return now - stamp < datetime.timedelta(seconds=max(1, int(seconds)))
+
+
+@router.get('/api/auth/mail-options')
+async def auth_mail_options():
+    """找回页据此决定显示「验证码自助」还是「管理员审批」表单。"""
+    from modules.mail.settings import feature_enabled
+    return JSONResponse({
+        'reset_code': await asyncio.to_thread(feature_enabled, 'MAIL_FEATURE_RESET_CODE'),
+        'account_list': await asyncio.to_thread(feature_enabled, 'MAIL_FEATURE_ACCOUNT_LIST'),
+    })
+
+
+@router.post('/api/auth/reset-code/request')
+async def auth_reset_code_request(request: Request):
+    """发送找回密码验证码。响应统一，不暴露账号是否存在。"""
+    body = await _body(request)
+    if not isinstance(body, dict):
+        return error_response(t_req(request, 'msg.bad_json'), 400)
+    username = (body.get('username') or '').strip()
+    email = (body.get('email') or '').strip()
+    if not username:
+        return error_response(t_req(request, 'login.need_username'), 400)
+    if not email or '@' not in email:
+        return error_response(t_req(request, 'reset.need_registered_email'), 400)
+    ok_message = JSONResponse({'success': True, 'message': t_req(request, 'reset.code_requested')})
+
+    from modules.mail.settings import feature_enabled, get_settings
+    if not await asyncio.to_thread(feature_enabled, 'MAIL_FEATURE_RESET_CODE'):
+        return ok_message
+    if not _allow_ip(_client_ip(request), 'reset-code', 20, 3600):
+        return ok_message
+
+    from modules.database.accounts import get_account_for_reset
+    acct = await asyncio.to_thread(get_account_for_reset, username, email)
+    if not acct:
+        return ok_message
+
+    from modules.mail import store
+    settings = get_settings()
+    try:
+        cooldown = int(settings.get('MAIL_RESET_CODE_COOLDOWN_SECONDS') or 60)
+    except (TypeError, ValueError):
+        cooldown = 60
+    last = await asyncio.to_thread(store.last_code_at, acct['id'], _RESET_PURPOSE)
+    if _recent_utc(last, cooldown):
+        return ok_message
+    if await asyncio.to_thread(store.count_recent_codes, acct['id'], _RESET_PURPOSE, 24) >= 10:
+        return ok_message
+
+    try:
+        ttl = int(settings.get('MAIL_RESET_CODE_TTL_MINUTES') or 10)
+    except (TypeError, ValueError):
+        ttl = 10
+    code = f'{secrets.randbelow(1000000):06d}'
+    await asyncio.to_thread(
+        store.create_code, acct['id'], acct.get('email'), _RESET_PURPOSE,
+        store.hash_code(code), store.expiry_str(ttl), _client_ip(request))
+    from modules.mail.service import notify_reset_code
+    await asyncio.to_thread(notify_reset_code, acct, code, ttl)
+    return ok_message
+
+
+@router.post('/api/auth/reset-code/confirm')
+async def auth_reset_code_confirm(request: Request):
+    """账号 + 验证码 + 新密码：验证码绑定账号，邮箱不唯一也不会混淆。"""
+    body = await _body(request)
+    if not isinstance(body, dict):
+        return error_response(t_req(request, 'msg.bad_json'), 400)
+    username = (body.get('username') or '').strip()
+    code = (body.get('code') or '').strip()
+    password = body.get('password') or ''
+    if not username:
+        return error_response(t_req(request, 'login.need_username'), 400)
+    if not code:
+        return error_response(t_req(request, 'reset.need_code'), 400)
+    if len(password) < 6:
+        return error_response(t_req(request, 'auth.pw_short'), 400)
+
+    from modules.database.accounts import get_account_by_name, set_account_password
+    from modules.mail import store
+    from modules.mail.settings import get_settings
+
+    acct = await asyncio.to_thread(get_account_by_name, username)
+    if not acct:
+        return error_response(t_req(request, 'reset.code_invalid'), 400)
+    row = await asyncio.to_thread(store.latest_code, acct['id'], _RESET_PURPOSE)
+    if not row:
+        return error_response(t_req(request, 'reset.code_invalid'), 400)
+    if row.get('expires_at') and row['expires_at'] <= store.utc_now_str():
+        await asyncio.to_thread(store.consume_code, row['id'])
+        return error_response(t_req(request, 'reset.code_expired'), 400)
+    try:
+        max_attempts = int(get_settings().get('MAIL_RESET_CODE_MAX_ATTEMPTS') or 5)
+    except (TypeError, ValueError):
+        max_attempts = 5
+    if int(row.get('attempts') or 0) >= max_attempts:
+        await asyncio.to_thread(store.consume_code, row['id'])
+        return error_response(t_req(request, 'reset.code_invalid'), 400)
+    if not store.verify_code_hash(code, row.get('code_hash')):
+        await asyncio.to_thread(store.increment_code_attempts, row['id'])
+        return error_response(t_req(request, 'reset.code_invalid'), 400)
+    if not await asyncio.to_thread(store.consume_code, row['id']):
+        return error_response(t_req(request, 'reset.code_invalid'), 400)
+
+    await asyncio.to_thread(set_account_password, acct['id'], password)
+    try:
+        from modules.database.password_resets import cancel_pending_for_account
+        await asyncio.to_thread(cancel_pending_for_account, acct['id'])
+    except Exception:
+        pass
+    from modules.auth.auth import invalidate_auth_cache
+    invalidate_auth_cache()
+    return JSONResponse({'success': True, 'message': t_req(request, 'account.pw_updated')})
+
+
+@router.post('/api/auth/account-list')
+async def auth_account_list(request: Request):
+    """忘记账号：把该邮箱下的账号列表发到该邮箱。响应统一，不暴露邮箱是否存在。"""
+    body = await _body(request)
+    if not isinstance(body, dict):
+        return error_response(t_req(request, 'msg.bad_json'), 400)
+    email = (body.get('email') or '').strip()
+    if not email or '@' not in email:
+        return error_response(t_req(request, 'reset.need_registered_email'), 400)
+    ok_message = JSONResponse({'success': True, 'message': t_req(request, 'reset.account_sent')})
+
+    from modules.mail.settings import feature_enabled, get_settings
+    if not await asyncio.to_thread(feature_enabled, 'MAIL_FEATURE_ACCOUNT_LIST'):
+        return ok_message
+    if not _allow_ip(_client_ip(request), 'account-list', 10, 3600):
+        return ok_message
+
+    from modules.mail import store
+    settings = get_settings()
+    try:
+        cooldown = int(settings.get('MAIL_ACCOUNT_LIST_COOLDOWN_SECONDS') or 600)
+        max_list = int(settings.get('MAIL_ACCOUNT_LIST_MAX') or 50)
+    except (TypeError, ValueError):
+        cooldown, max_list = 600, 50
+    if await asyncio.to_thread(store.recent_for_email, email, 'account_list', cooldown):
+        return ok_message
+
+    from modules.database.accounts import get_accounts_by_email
+    accounts = await asyncio.to_thread(get_accounts_by_email, email, max_list)
+    if accounts:
+        from modules.mail.service import notify_account_list
+        await asyncio.to_thread(notify_account_list, email, accounts)
+    return ok_message
+
 
 @router.post('/api/auth/logout')
 async def auth_logout():

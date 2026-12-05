@@ -8,8 +8,9 @@
 - 接口路径（`POST /admin/api/auth/login` 等）保持不动，前端仍调原来的接口；
 - 旧地址在 `modules/admin/page_routes.py` 里做了 302 兼容，书签与旧文档不会变成死链。
 
-注册开关（`EVKEY_REGISTRATION_ENABLED=False`）的两处表现与迁移前逐字一致：登录页剔除
-「注册」链接，直接访问注册页则跳回登录页。
+注册总开关（`REGISTRATION_ENABLED=False`）的两处表现与迁移前逐字一致：登录页剔除
+「注册」链接，直接访问注册页则跳回登录页。「允许自助注册」关闭只影响注册后的审核状态，
+不影响这三个页面的可见性。
 """
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -25,7 +26,7 @@ router = APIRouter(tags=['auth-pages'])
 async def login_page(request: Request):
     import config
     html = LOGIN_HTML
-    if not getattr(config, 'EVKEY_REGISTRATION_ENABLED', True):
+    if not getattr(config, 'REGISTRATION_ENABLED', True):
         html = _REGISTER_LINK_RE.sub('', html)
     return panel_html(html, req_lang(request))
 
@@ -33,7 +34,7 @@ async def login_page(request: Request):
 @router.get('/register', response_class=HTMLResponse)
 async def register_page(request: Request):
     import config
-    if not getattr(config, 'EVKEY_REGISTRATION_ENABLED', True):
+    if not getattr(config, 'REGISTRATION_ENABLED', True):
         return RedirectResponse(url='/login', status_code=302)
     return panel_html(REGISTER_HTML, req_lang(request))
 

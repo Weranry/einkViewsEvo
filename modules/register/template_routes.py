@@ -98,6 +98,11 @@ async def render_index(request: Request):
     mode = getattr(request.app.state, 'mode', 'vercel')
     setup_required = bool(getattr(request.app.state, 'setup_required', False))
     html = await asyncio.to_thread(_load_index_html, mode, setup_required)
+    # 关闭注册后，页脚入口只留「登录」：缓存里存的是带取词标记的版本，
+    # 这里按当前开关换一个键即可，不必为这个开关再缓存一份 HTML
+    import config
+    if not getattr(config, 'REGISTRATION_ENABLED', True):
+        html = html.replace('{{T:index.admin_entry}}', '{{T:index.login_entry}}')
     lang = current_lang(request.headers.get('accept-language'))
     return HTMLResponse(content=translate_html(html, lang))
 

@@ -6,6 +6,7 @@ from modules.admin import (
     device_admin_routes, device_routes, factory_routes, log_routes, page_routes,
     plugin_routes, prerender_routes, status_routes, user_routes,
 )
+from modules.mail import routes as mail_routes
 
 router = APIRouter(prefix='/admin', tags=['admin'])
 
@@ -22,6 +23,7 @@ router.include_router(factory_routes.router)
 router.include_router(auth_routes.router)
 router.include_router(device_routes.router)
 router.include_router(device_admin_routes.router)
+router.include_router(mail_routes.router)
 router.include_router(page_routes.router)
 
 # 空路径别名（注册出 /admin，无尾斜杠）。子路由不能声明空 path，

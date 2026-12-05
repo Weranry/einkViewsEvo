@@ -110,6 +110,25 @@ def consume(account_id, limit, period):
     # 未放行时返回的是上限本身，而不是已经超出的 used：展示「已用 X / 共 X」比
     # 「已用 X+3 / 共 X」更符合直觉
     used = int(row['used']) if allowed else min(int(row['used']), effective)
+    # 额度告警：只在本次消耗跨过阈值时入队（邮件由后台线程发，失败不影响计数）。
+    # 阈值读取走 60 秒缓存，热路径上不查库。
+    if allowed and effective > 0 and used > 0:
+        try:
+            from modules.mail.settings import feature_enabled, quota_thresholds
+            if feature_enabled('MAIL_FEATURE_QUOTA_ALERT'):
+                from modules.mail.service import notify_quota_alert
+                previous = used - 1
+                crossed = []
+                for threshold in quota_thresholds():
+                    boundary = max(1, (effective * threshold + 99) // 100)
+                    if previous < boundary <= used:
+                        crossed.append(threshold)
+                # 小额度时 80% 与 100% 可能落在同一次消耗上，只发最高档，避免一次收两封
+                if crossed:
+                    notify_quota_alert(account_id, used, effective,
+                                       normalize_period(period), max(crossed), start)
+        except Exception:
+            pass
     return bool(allowed), used, start, effective
 
 

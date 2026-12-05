@@ -397,6 +397,54 @@ MIGRATIONS = [
         scope TEXT NOT NULL DEFAULT '',
         response_json TEXT NOT NULL DEFAULT '{}',
         created_at TEXT NOT NULL)'''),
+    # 待审核账号：关闭「允许自助注册」后，自助注册的账号以 enabled=0 落库并把这一列置 1，
+    # 管理员在账号列表「启用」后才可登录；启用时清零。0 = 正常账号（含管理员手动创建）。
+    _add_column(59, 'accounts.pending_review', 'accounts', 'pending_review',
+                'ALTER TABLE accounts ADD COLUMN pending_review INTEGER NOT NULL DEFAULT 0'),
+    # 邮件能力：设置、发件队列、找回密码验证码。新库的建表语句已带这些表，
+    # 老库在这里补建；索引单独登记，保证「表有了但索引没建」的库也能补齐。
+    _add_table(60, 'mail_settings 建表', 'mail_settings', '''CREATE TABLE IF NOT EXISTS mail_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')))'''),
+    _add_table(61, 'mail_outbox 建表', 'mail_outbox', '''CREATE TABLE IF NOT EXISTS mail_outbox (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        to_email TEXT NOT NULL DEFAULT '',
+        subject TEXT NOT NULL DEFAULT '',
+        body_text TEXT NOT NULL DEFAULT '',
+        body_html TEXT NOT NULL DEFAULT '',
+        kind TEXT NOT NULL DEFAULT '',
+        account_id INTEGER NOT NULL DEFAULT 0,
+        dedupe_key TEXT NOT NULL DEFAULT '',
+        sensitive INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'pending',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT NOT NULL DEFAULT '',
+        next_attempt_at TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        sent_at TEXT NOT NULL DEFAULT '')'''),
+    _add_index(62, 'mail_outbox 去重索引', 'mail_outbox', 'idx_mail_outbox_dedupe',
+               'CREATE UNIQUE INDEX IF NOT EXISTS idx_mail_outbox_dedupe'
+               " ON mail_outbox(dedupe_key) WHERE dedupe_key <> ''"),
+    _add_index(63, 'mail_outbox 状态索引', 'mail_outbox', 'idx_mail_outbox_status',
+               'CREATE INDEX IF NOT EXISTS idx_mail_outbox_status ON mail_outbox(status, id)'),
+    _add_table(64, 'email_verification_codes 建表', 'email_verification_codes',
+               '''CREATE TABLE IF NOT EXISTS email_verification_codes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id INTEGER NOT NULL,
+        email TEXT NOT NULL DEFAULT '',
+        purpose TEXT NOT NULL DEFAULT '',
+        code_hash TEXT NOT NULL DEFAULT '',
+        expires_at TEXT NOT NULL DEFAULT '',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        consumed_at TEXT NOT NULL DEFAULT '',
+        request_ip TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE)'''),
+    _add_index(65, 'email_verification_codes 账号索引', 'email_verification_codes',
+               'idx_email_codes_account',
+               'CREATE INDEX IF NOT EXISTS idx_email_codes_account'
+               ' ON email_verification_codes(account_id, purpose, id)'),
 ]
 
 LATEST_VERSION = max(item[0] for item in MIGRATIONS)

@@ -14,7 +14,7 @@ ADMIN_GROUP_ID = 1
 
 # 管理组可勾选的后台分页（不含恒可用的「我的」）。顺序即面板展示顺序。
 ALL_ADMIN_TABS = ('overview', 'plugins', 'users', 'devices', 'test', 'logs', 'cache',
-                  'prerender', 'stats', 'config', 'backup')
+                  'prerender', 'stats', 'config', 'backup', 'mail')
 # 任何身份都进得去的分页：用户组的唯一分页、管理组的个人信息页
 ACCOUNT_TAB = 'account'
 

@@ -54,7 +54,22 @@ async function doRegister(btn){
   try{
     var r=await fetch('/admin/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:name,email:email,password:pwd,code:code})});
     var d=await r.json();
-    if(d.success){toast(T('register.success','注册成功，即将跳转登录…'),'success');setTimeout(function(){window.location.href='/login'},1200)}
+    if(d.success){
+      toast(d.message||T('register.success','注册成功，即将跳转登录…'),'success');
+      if(d.pending_review){
+        // 待审核：不能跳登录页（此时还登不上），把卡片留在原地展示「结果会通过邮件告知」
+        btnBusy(btn,false);
+        btn.disabled=true;
+        btn.textContent=T('register.submitted','已提交，等待审核');
+        document.querySelectorAll('.card .input,.card .pw-eye').forEach(function(x){x.disabled=true});
+        var note=document.createElement('p');
+        note.style.cssText='font-size:14px;line-height:1.7;margin:16px 0 0;color:var(--fg2)';
+        note.textContent=d.message||T('register.pending_mail','申请成功，审核结果会通过邮件告知');
+        document.querySelector('.card').appendChild(note);
+      }else{
+        setTimeout(function(){window.location.href='/login'},1800);
+      }
+    }
     else{btnBusy(btn,false);toast(d.message||T('register.failed','注册失败'),'error')}
   }catch(e){btnBusy(btn,false);toast(T('msg.network_error','网络错误'),'error')}
 }

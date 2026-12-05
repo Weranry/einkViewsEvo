@@ -48,6 +48,10 @@ AUTH_WHITELIST = [
 ]
 # evkey 申请是否需要管理员审批（True=需审批，False=自动批准）
 EVKEY_APPROVAL_REQUIRED = True
+# 登录页勾选「保持登录」时的会话天数；0 = 永久（JWT 不写过期时间，Cookie 用一个足够大的寿命）。
+# 不勾选时不写 Cookie 的 Max-Age（浏览器会话 Cookie，关闭浏览器即失效）。
+# 会话密钥未配置 JWT_SECRET 时自动落盘到 data/session_secret，重启后登录态仍然有效。
+JWT_REMEMBER_DAYS = 30
 
 #----------------------缓存系统配置--------------------------------------------#
 # 字体缓存最大条目数（LRU，不过期）。只缓存字体，图片不进池。
@@ -301,7 +305,12 @@ LOG_MAX_BYTES = 0
 LOG_BACKUP_COUNT = 0
 
 #----------------------EVKEY 自助注册------------------------------------------#
-# 是否允许用户自行申请 evkey
+# 注册总开关：False = 全站禁止注册（首页/登录页隐藏注册入口、/register 不可访问、
+# 注册接口直接拒绝），账号只能由管理员在面板手动添加
+REGISTRATION_ENABLED = True
+# 允许自助注册（免审核）：True = 注册后账号立即可用；
+# False = 新注册账号进入待审核（账号禁用），管理员在账号列表启用后才能登录。
+# 仅在 REGISTRATION_ENABLED=True 时生效；填了激活码的注册视为管理员已授权，直接可用。
 EVKEY_REGISTRATION_ENABLED = True
 # 自助注册（未填写激活码时）默认进入的用户组 id；0 = 用内置的 Free 组。
 # 配的组被删除时会自动回落到 Free，不会让注册报外键错误。
