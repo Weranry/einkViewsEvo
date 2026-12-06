@@ -63,7 +63,7 @@ function aboutHtml(d){
     '</div>'+
     /* 原先独立成菜单项的「更新」分类并进这张卡：更新参数（UPDATE_*）与上面的更新模式/来源
        本来就是同一件事，拆成两个入口反而要多点一次。表在 cfgTableHtml 里生成，
-       容器 id 以 cfg- 开头，编辑/还原走的仍是共享的 cfg-edit / cfg-reset 那条链 */
+       容器 id 以 cfg- 开头，行内直接编辑，保存链与设置页共用 */
     '<div class="about-sub" aria-hidden="true"></div>'+
     '<div id="cfg-update">'+cfgTableHtml(_setKeysOf(_cfg||{},SET_UPDATE_CAT))+'</div>'+
     '</div></div></div>';
@@ -126,10 +126,8 @@ function loadAbout(){
   if(!box.querySelector('.set-head'))box.innerHTML='<div class="set-head"><h2>'+esc(T('set.about','关于'))+'</h2></div><div class="empty">'+esc(T('msg.loading','加载中...'))+'</div>';
   R.get('/admin/api/runtime').then(function(d){
     box.innerHTML=aboutHtml(d||{});
-    /* 关于页里的「更新参数」表用 cfg-edit 那条链改值：把它的重载回调注册进来（重载=重绘本页），
-       并补一次 bindCfgInput——正是在这里渲染，焦点要落到刚展开的输入框上 */
+    /* 关于页里的「更新参数」表也用行内编辑：把它的重载回调注册进来（重载=重绘本页） */
     _cfgReloadMap['cfg-update']=loadAbout;
-    bindCfgInput();
   }).catch(function(){
     box.innerHTML='<div class="set-head"><h2>'+esc(T('set.about','关于'))+'</h2></div><div class="empty">'+
       esc(T('msg.session_expired','请求失败或会话已失效，请重新登录'))+'</div>';

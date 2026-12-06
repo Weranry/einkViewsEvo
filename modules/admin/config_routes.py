@@ -106,12 +106,32 @@ async def admin_save_config(request: Request):
             return error_response(err[0], err[1])
     from modules.database.states import save_config_override, delete_config_override
     from modules import config_store
+
+    def _bool_value(v):
+        from modules.utils.config_value import parse_config_value
+        parsed = parse_config_value(v)
+        if isinstance(parsed, bool):
+            return parsed
+        if isinstance(parsed, (int, float)):
+            return bool(parsed)
+        return str(parsed).strip().lower() in ('true', '1', 'yes', 'on')
+
     if value is None:
         delete_config_override(key)
+        # 注册总开关回到默认值时，从属的「允许自助注册」也一起回到默认（True），
+        # 避免留下「总开关默认开、自助注册却被旧覆盖值关着」的隐形状态
+        if key == 'REGISTRATION_ENABLED':
+            delete_config_override('EVKEY_REGISTRATION_ENABLED')
         config_store.reload_and_apply()
     else:
         save_config_override(key, value)
         config_store.apply_one(key, value)
+        # 「允许自助注册」跟随「允许注册」：总开关关闭时自动关掉从属项；
+        # 总开关打开时自动打开从属项，之后用户仍可手动关闭。
+        if key == 'REGISTRATION_ENABLED':
+            on = _bool_value(value)
+            save_config_override('EVKEY_REGISTRATION_ENABLED', on)
+            config_store.apply_one('EVKEY_REGISTRATION_ENABLED', on)
     return JSONResponse({'success': True})
 
 

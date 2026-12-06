@@ -19,6 +19,23 @@ var _setCat='';
 function advUnlocked(){try{return sessionStorage.getItem('ADV_UNLOCKED')==='1'}catch(e){return false}}
 /* 该配置项此刻是否可见：被锁的项必须等解锁才出现，其余项任何时候都在 */
 function _cfgKeyVisible(k){return advUnlocked()||ADV_HIDDEN_KEYS.indexOf(k)<0}
+/* 「允许自助注册」依附于「允许注册」：总开关关掉时从属项自动关掉并整项隐藏；
+   总开关打开时后端会自动把它打开，这时再出现。两个键在分类里固定相邻。 */
+var CFG_REG_MASTER='REGISTRATION_ENABLED';
+var CFG_REG_SELF='EVKEY_REGISTRATION_ENABLED';
+function _cfgDepVisible(d,k){
+  if(k!==CFG_REG_SELF)return true;
+  var ov=(d&&d.overrides)||{},defs=(d&&d.defaults)||{};
+  var eff=ov[CFG_REG_MASTER]!==undefined?ov[CFG_REG_MASTER]:defs[CFG_REG_MASTER];
+  return _cfgBool(eff);
+}
+function _cfgKeyVisibleIn(d,k){return _cfgKeyVisible(k)&&_cfgDepVisible(d,k)}
+/* 排序权重只影响「鉴权」分类里的这一对：总开关在前，从属项紧随其后 */
+function _cfgKeySort(a,b){
+  var ia=a===CFG_REG_MASTER?0:(a===CFG_REG_SELF?1:2);
+  var ib=b===CFG_REG_MASTER?0:(b===CFG_REG_SELF?1:2);
+  return ia-ib||a.localeCompare(b);
+}
 /* 该分类此刻是否可见：「更新」并进关于页，任何时候都不单独列 */
 function _catVisible(c){return c!==SET_UPDATE_CAT}
 function _setCatSort(a,b){
@@ -36,10 +53,10 @@ function _setCatName(c,d){
 function _setKeysOf(d,cat){
   var out=[];
   Object.keys(d.defaults||{}).forEach(function(k){
-    if(!_cfgKeyVisible(k))return;
+    if(!_cfgKeyVisibleIn(d,k))return;
     if((((d.labels||{})[k]||{}).category||'其他')===cat)out.push(k);
   });
-  return out.sort();
+  return out.sort(_cfgKeySort);
 }
 /* 分类图标（16×16，与侧栏主菜单同一套画法：fill:none;stroke:currentColor）。
    侧栏折叠成图标条后分类名会被隐藏，只剩图标能把 12 个分类彼此区分开 */
@@ -67,7 +84,7 @@ function _setIcon(cat){
 function renderSetMenu(d){
   var byCat={};
   Object.keys(d.defaults||{}).forEach(function(k){
-    if(!_cfgKeyVisible(k))return;   // 未解锁时被锁的项不进菜单，其所属分类的计数也随之减少
+    if(!_cfgKeyVisibleIn(d,k))return;   // 未解锁 / 总开关关掉时从属项不进菜单，分类计数也随之减少
     var c=(((d.labels||{})[k]||{}).category)||'其他';
     (byCat[c]=byCat[c]||[]).push(k);
   });
@@ -90,7 +107,7 @@ function refreshConfig(){
     renderSetMenu(d);
     /* 首次进入选第一个分类；之后保持用户选的那个（刷新/保存后不跳走）。
        候选里滤掉此刻没有任何可见项的分类，否则未解锁时会默认落进一个菜单里没有的分类 */
-    var cats=Object.keys(d.defaults||{}).filter(function(k){return _cfgKeyVisible(k)}).map(function(k){
+    var cats=Object.keys(d.defaults||{}).filter(function(k){return _cfgKeyVisibleIn(d,k)}).map(function(k){
       return (((d.labels||{})[k]||{}).category)||'其他';
     }).filter(function(c,i,arr){return _catVisible(c)&&arr.indexOf(c)===i});
     var hit=(_setCat&&(cats.indexOf(_setCat)>=0||_setCat===SET_ABOUT))?_setCat:cats.sort(_setCatSort)[0];
@@ -118,9 +135,8 @@ function setSelect(cat){
   document.getElementById('set-count').textContent=T('config.group_count','{n} 项',{n:keys.length});
   var el=document.getElementById('cfg-body');
   el.innerHTML=cfgTableHtml(keys);
-  /* 保存 / 还原后按容器 id 重载自身（与旧版各分页的做法一致），重载即重绘当前分类 */
+  /* 保存后按容器 id 重载自身（与旧版各分页的做法一致），重载即重绘当前分类 */
   _cfgReloadMap['cfg-body']=refreshConfig;
-  bindCfgInput();
 }
 /* 导出 / 导入：配置迁移走「一个 JSON 文件」，比在面板上逐项抄写可靠。
    导出用 fetch + Blob 落地成带文件名的文件（响应体是普通 JSON，不必像备份那样走页面导航的流式下载） */

@@ -120,13 +120,7 @@ document.addEventListener('click',function(e){
     case 'pr-toggle':prToggle(parseInt(el.dataset.id),el.dataset.en!=='1');break;
     case 'pr-clear-cache':prClearCache();break;
     case 'plugin-expand':togglePluginRoutes(el);break;
-    case 'cfg-edit':cfgEdit(el.dataset.key,el);break;
-    case 'cfg-json':cfgEditJson(el.dataset.key,el);break;
-    case 'cfg-multi':cfgEditMulti(el.dataset.key,el);break;
     case 'cfg-toggle':cfgToggle(el.dataset.key,el.dataset.val,el);break;
-    case 'cfg-save':cfgSave(el.dataset.key,el);break;
-    case 'cfg-cancel':cfgEdit(null,el);break;
-    case 'cfg-reset':cfgReset(el.dataset.key,el);break;
     case 'logout':doLogout();break;
     case 'ann-new':showAnnounceModal();break;
     case 'ann-create':createAnnouncement(el);break;
@@ -365,8 +359,6 @@ function switchTab(name,sub){
   }
   paintCrumbs(name);
   setSidebar(false);
-  // 切页时清掉未完成的配置编辑态；页内重新渲染（cfgEdit → _cfgReloadMap）绝不能清，否则编辑框永远出不来
-  _cfgEdit=null;
   if(name==='overview')refreshOverview();
   else if(name==='plugins')refreshPlugins();
   else if(name==='users')switchUserSubTab(sub||_userSub||'groups');
@@ -383,7 +375,7 @@ function switchTab(name,sub){
 }
 
 /* ================= 配置项（统一渲染，见 admin.config.js） ================= */
-var _cfg=null,_cfgEdit=null,_cfgCache=null,_cfgCacheTime=0;
+var _cfg=null,_cfgCache=null,_cfgCacheTime=0;
 /* 每个配置区块按容器 id 各存一个「重载自身」的函数。快速切标签页时，
    先发起的区块请求可能晚于后发起的返回，用单个全局指针会停在旧区块，
    之后保存就刷新不到当前编辑的区块 */
@@ -415,8 +407,8 @@ function _cfgKind(k){
 }
 function cfgTableHtml(keys){
   var ov=_cfg.overrides||{},defs=_cfg.defaults||{},labels=_cfg.labels||{};
-  var h='<table><thead><tr><th style="width:34%">'+T('core.col_param','参数')+'</th><th>'+T('core.col_current','当前值')+'</th><th class="col-act">'+T('core.col_action','操作')+'</th></tr></thead><tbody>';
-  if(!keys.length)h+='<tr><td colspan="3" class="empty">'+T('core.no_config_items','无配置项')+'</td></tr>';
+  var h='<table><thead><tr><th style="width:34%">'+T('core.col_param','参数')+'</th><th>'+T('core.col_current','当前值')+'</th></tr></thead><tbody>';
+  if(!keys.length)h+='<tr><td colspan="2" class="empty">'+T('core.no_config_items','无配置项')+'</td></tr>';
   keys.forEach(function(k){
     var lb=labels[k]||{};
     var isOv=ov[k]!==undefined;
@@ -428,73 +420,72 @@ function cfgTableHtml(keys){
     /* 只显示可读中文名，完整说明挂在悬停提示上；变量名（DEFAULT_ROTATE 这类）不展示 */
     h+='<tr><td><div class="cfg-name" title="'+esc(lb.desc||'')+'">'+esc(lb.label||k)+'</div></td>';
     if(kind==='bool'){
-      // 布尔项直接用开关：点一下即存，不再需要「编辑 → 输入 true/false → 保存」三步
+      // 布尔项直接用开关：点一下即存
       var on=_cfgBool(eff);
       h+='<td><span class="sw'+(on?' on':'')+'" data-act="cfg-toggle" data-key="'+esc(k)+'" data-val="'+(on?'0':'1')+'"><span class="sw-track"></span>'+(on?T('core.on','开启'):T('core.off','关闭'))+'</span></td>';
-      h+='<td><div class="flex">'+(isOv?'<button class="btn btn-sm btn-danger" data-act="cfg-reset" data-key="'+esc(k)+'">'+T('core.reset','还原')+'</button>':'')+'</div></td>';
     }else if(kind==='enum'){
-      // 取值集合固定：下拉选一个，选完即存（与布尔开关同样是"点一下即生效"）
-      // select 绝不能挂 data-act：全局 click 委托会把「点开下拉」那一下当成已选完，
-      // 当场提交并重绘区块 → 下拉被销毁，用户根本来不及选。提交只认 change 事件
+      // 取值集合固定的项：下拉选完即存；select 不挂 data-act，提交只认 change
       h+='<td><select class="input mono cfg-val" data-key="'+esc(k)+'" onchange="cfgSelect(this.dataset.key,this)">'+
         lb.options.map(function(o){
           var v=String(o);
           return '<option value="'+esc(v)+'"'+(String(eff)===v?' selected':'')+'>'+esc(v)+'</option>';
         }).join('')+'</select></td>';
-      h+='<td><div class="flex">'+(isOv?'<button class="btn btn-sm btn-danger" data-act="cfg-reset" data-key="'+esc(k)+'">'+T('core.reset','还原')+'</button>':'')+'</div></td>';
-    }else if(_cfgEdit===k){
-      h+='<td><input class="input mono" id="cfg-input" value="'+esc(display)+'" style="width:100%"></td>';
-      h+='<td><div class="flex"><button class="btn btn-primary btn-sm" data-act="cfg-save" data-key="'+esc(k)+'">'+T('btn.save','保存')+'</button><button class="btn btn-sm" data-act="cfg-cancel">'+T('btn.cancel','取消')+'</button></div></td>';
+    }else if(kind==='multi'){
+      // 多选项直接摊在行里：勾选即存，不用再开弹窗
+      var cur={};(Array.isArray(eff)?eff:[]).forEach(function(v){cur[String(v)]=1});
+      h+='<td><div class="ck-row cfg-inline-multi" data-key="'+esc(k)+'">'+lb.options.map(function(o){
+        var v=String(o);
+        return '<label><input type="checkbox" value="'+esc(v)+'"'+(cur[v]?' checked':'')+' onchange="cfgInlineMulti(this)">'+esc(v)+'</label>';
+      }).join('')+'</div></td>';
     }else{
-      h+='<td class="mono cfg-val">'+esc(display)+'</td>';
-      // 列表 / 对象类配置（白名单、黑名单等）挤在单行输入框里没法看：
-      // 取值集合固定的用复选弹窗，其余用 JSON 弹窗
-      var act=kind==='multi'?'cfg-multi':(kind==='list'?'cfg-json':'cfg-edit');
-      h+='<td><div class="flex"><button class="btn btn-sm" data-act="'+act+'" data-key="'+esc(k)+'">'+T('core.edit','编辑')+'</button>'+
-        (isOv?'<button class="btn btn-sm btn-danger" data-act="cfg-reset" data-key="'+esc(k)+'">'+T('core.reset','还原')+'</button>':'')+'</div></td>';
+      // 文本 / 列表（JSON）直接在行里编辑：失焦、回车或 Ctrl+回车即保存
+      var isJson=kind==='list'||(defs[k]!==null&&typeof defs[k]==='object');
+      var allowEmpty=typeof defs[k]==='string';
+      if(isJson){
+        h+='<td><textarea class="input mono cfg-inline" rows="2" spellcheck="false" data-key="'+esc(k)+'" data-orig="'+esc(display)+'" data-json="1" data-empty="0" onblur="cfgInlineSave(this)" onkeydown="cfgInlineKey(event,this)" style="width:100%;height:auto;min-height:44px;padding:6px 10px;line-height:1.5;resize:vertical">'+esc(display)+'</textarea></td>';
+      }else{
+        h+='<td><input class="input mono cfg-inline" value="'+esc(display)+'" data-key="'+esc(k)+'" data-orig="'+esc(display)+'" data-json="0" data-empty="'+(allowEmpty?'1':'0')+'" onblur="cfgInlineSave(this)" onkeydown="cfgInlineKey(event,this)" style="width:100%"></td>';
+      }
     }
     h+='</tr>';
   });
   return h+'</tbody></table>';
 }
-function bindCfgInput(){
-  var inp=document.getElementById('cfg-input');
-  if(inp){
-    inp.focus();
-    inp.addEventListener('keydown',function(e){
-      if(e.key==='Enter')cfgSave(_cfgEdit);
-      if(e.key==='Escape')cfgEdit(null);
-    });
-  }
+/* 行内文本 / JSON 保存：失焦、回车（textarea 为 Ctrl+回车）即提交 */
+function cfgInlineKey(e,el){
+  if(e.key==='Escape'){el.value=el.dataset.orig||'';el.blur();return}
+  if(e.key==='Enter'&&(el.tagName==='INPUT'||e.ctrlKey||e.metaKey)){e.preventDefault();el.blur()}
 }
-/* 从触发元素定位它所在的配置区块（容器 id 形如 cfg-xxx），再重载该区块 */
+function cfgInlineSave(el){
+  var key=el.dataset.key,orig=el.dataset.orig||'',v=String(el.value);
+  if(v===orig)return;
+  var text=v.trim();
+  if(!text&&el.dataset.empty!=='1'){toast(T('core.need_value','请输入配置值'),'error');el.value=orig;return}
+  if(el.dataset.json==='1'){
+    try{JSON.parse(text)}catch(e){toast(T('core.json_invalid','JSON 格式有误：{msg}',{msg:e.message}),'error');el.value=orig;return}
+  }
+  var ctxId=_cfgBoxId(el);
+  R.post('/admin/api/config',{key:key,value:text}).then(function(d){
+    if(d.success){toast(T('core.saved','{key} 已保存',{key:key}),'success');_cfgCacheTime=0;_cfgReloadId(ctxId)}
+    else{toast(d.message||T('core.save_failed','保存失败'),'error');el.value=orig}
+  }).catch(function(){toast(T('msg.network_error','网络错误'),'error');el.value=orig});
+}
+/* 多选项勾选即存；保存期间忽略后续点击，成功或失败后整块重绘 */
+function cfgInlineMulti(el){
+  var box=el.closest?el.closest('.cfg-inline-multi'):null;
+  if(!box||box.dataset.saving)return;
+  var key=box.dataset.key,vals=[];
+  box.querySelectorAll('input:checked').forEach(function(c){vals.push(c.value)});
+  box.dataset.saving='1';
+  var ctxId=_cfgBoxId(el);
+  R.post('/admin/api/config',{key:key,value:JSON.stringify(vals)}).then(function(d){
+    delete box.dataset.saving;
+    if(d.success){toast(T('core.saved','{key} 已保存',{key:key}),'success');_cfgCacheTime=0;_cfgReloadId(ctxId)}
+    else{toast(d.message||T('core.save_failed','保存失败'),'error');_cfgReloadId(ctxId)}
+  }).catch(function(){delete box.dataset.saving;toast(T('msg.network_error','网络错误'),'error');_cfgReloadId(ctxId)});
+}
 function _cfgBoxId(el){var b=el&&el.closest?el.closest('[id^="cfg-"]'):null;return b?b.id:''}
 function _cfgReloadId(id){var fn=id?_cfgReloadMap[id]:null;if(fn)fn()}
-function cfgEdit(key,el){
-  _cfgEdit=key;
-  _cfgReloadId(_cfgBoxId(el||document.getElementById('cfg-input')));
-}
-function cfgSave(key,el){
-  var inp=document.getElementById('cfg-input');if(!inp)return;
-  var v=inp.value;
-  if(!v){toast(T('core.need_value','请输入配置值'),'error');return}
-  var ctxId=_cfgBoxId(el||inp);
-  R.post('/admin/api/config',{key:key,value:v}).then(function(d){
-    // 保存成功后必须先退出编辑态，否则重绘时该行仍是输入框，看不到保存结果
-    if(d.success){toast(T('core.saved','{key} 已保存',{key:key}),'success');_cfgEdit=null;_cfgCacheTime=0;_cfgReloadId(ctxId)}
-    else toast(d.message||T('core.save_failed','保存失败'),'error');
-  }).catch(function(){toast(T('msg.network_error','网络错误'),'error')});
-}
-function cfgReset(key,el){
-  var ctxId=_cfgBoxId(el);
-  uiConfirm({title:T('core.reset_title','还原为默认值'),message:T('core.reset_confirm','确定将 {key} 还原为默认值吗？',{key:key}),confirmText:T('core.reset','还原')}).then(function(ok){
-    if(!ok)return;
-    R.post('/admin/api/config',{key:key,value:null}).then(function(d){
-      if(d.success){toast(T('core.reset_done','已还原为默认值'),'success');_cfgCacheTime=0;_cfgReloadId(ctxId)}
-      else toast(d.message||T('core.reset_failed','还原失败'),'error');
-    }).catch(function(){toast(T('msg.network_error','网络错误'),'error')});
-  });
-}
 /* 布尔项开关：点一下即存（不经过编辑态），存完重载本区块把开关状态刷新成库里的真实值 */
 function cfgToggle(key,val,el){
   var v=val==='1',ctxId=_cfgBoxId(el);
@@ -514,61 +505,4 @@ function cfgSelect(key,el){
     if(d.success){toast(T('core.key_updated','{key} 已更新为 {val}',{key:key,val:el.value}),'success');_cfgCacheTime=0;_cfgReloadId(ctxId)}
     else toast(d.message||T('core.save_failed','保存失败'),'error');
   }).catch(function(){btnBusy(el,false);toast(T('msg.network_error','网络错误'),'error')});
-}
-/* 取值集合固定的多项：复选弹窗。比 JSON 弹窗省掉「记住合法取值 + 手写数组语法」这件事，
-   仍按字符串提交（JSON 数组原文），后端照旧走 parse_config_value() */
-function cfgEditMulti(key,el){
-  var ctxId=_cfgBoxId(el);
-  var lb=(_cfg&&_cfg.labels||{})[key]||{},ov=(_cfg&&_cfg.overrides)||{},defs=(_cfg&&_cfg.defaults)||{};
-  var eff=ov[key]!==undefined?ov[key]:defs[key];
-  var cur={};
-  (Array.isArray(eff)?eff:[]).forEach(function(v){cur[String(v)]=1});
-  var h='<h3>'+esc(lb.label||key)+'</h3>'+
-    '<label class="mono">'+esc(key)+'</label>'+
-    '<div class="ck-row">'+lb.options.map(function(o){
-      var v=String(o);
-      return '<label><input type="checkbox" value="'+esc(v)+'"'+(cur[v]?' checked':'')+'>'+esc(v)+'</label>';
-    }).join('')+'</div>'+
-    '<div class="modal-actions"><button class="btn btn-primary" id="cfg-multi-save">'+T('btn.save','保存')+'</button></div>';
-  var m=openModal(h,'cfg-multi-modal');
-  var save=m.querySelector('#cfg-multi-save');
-  save.addEventListener('click',function(){
-    var vals=[];
-    m.querySelectorAll('.ck-row input:checked').forEach(function(c){vals.push(c.value)});
-    btnBusy(save,true);
-    R.post('/admin/api/config',{key:key,value:JSON.stringify(vals)}).then(function(d){
-      btnBusy(save,false);
-      if(d.success){toast(T('core.saved','{key} 已保存',{key:key}),'success');_cfgCacheTime=0;m.remove();_cfgReloadId(ctxId)}
-      else toast(d.message||T('core.save_failed','保存失败'),'error');
-    }).catch(function(){btnBusy(save,false);toast(T('msg.network_error','网络错误'),'error')});
-  });
-}
-/* 列表 / 对象类配置：弹窗里用 textarea 编辑 JSON。白名单、黑名单这类值动辄十来个元素，
-   行内单行输入框既看不全也改不动，弹窗能给足空间并做格式校验 */
-function cfgEditJson(key,el){
-  var ctxId=_cfgBoxId(el);
-  var lb=(_cfg&&_cfg.labels||{})[key]||{},ov=(_cfg&&_cfg.overrides)||{},defs=(_cfg&&_cfg.defaults)||{};
-  var eff=ov[key]!==undefined?ov[key]:defs[key];
-  var text=typeof eff==='object'?JSON.stringify(eff):String(eff);
-  var hint='';
-  var h='<h3>'+esc(lb.label||key)+'</h3>'+
-    '<label class="mono">'+esc(key)+'</label>'+
-    '<textarea class="input mono" id="cfg-json" rows="6" autocomplete="off" spellcheck="false"'+
-    ' style="width:100%;height:auto;min-height:128px;padding:8px 16px;line-height:1.6;resize:vertical">'+esc(text)+'</textarea>'+
-    '<p class="dim small" id="cfg-json-hint" style="margin-top:8px">'+esc(hint)+'</p>'+
-    '<div class="modal-actions"><button class="btn btn-primary" id="cfg-json-save">'+T('btn.save','保存')+'</button></div>';
-  var m=openModal(h,'cfg-json-modal');
-  var ta=m.querySelector('#cfg-json'),tip=m.querySelector('#cfg-json-hint');
-  ta.focus();
-  function fail(msg){tip.textContent=msg;tip.style.color='var(--red)';tip.style.fontWeight='500'}
-  ta.addEventListener('input',function(){tip.textContent=hint;tip.style.color='';tip.style.fontWeight=''});
-  m.querySelector('#cfg-json-save').addEventListener('click',function(){
-    var raw=ta.value.trim();
-    if(!raw){fail(T('core.json_required','不能为空；想恢复默认值请用列表里的「还原」'));return}
-    try{JSON.parse(raw)}catch(e){fail(T('core.json_invalid','JSON 格式有误：{msg}',{msg:e.message}));return}
-    R.post('/admin/api/config',{key:key,value:raw}).then(function(d){
-      if(d.success){toast(T('core.saved','{key} 已保存',{key:key}),'success');_cfgCacheTime=0;m.remove();_cfgReloadId(ctxId)}
-      else fail(d.message||T('core.save_failed','保存失败'));
-    }).catch(function(){fail(T('msg.network_error','网络错误'))});
-  });
 }
