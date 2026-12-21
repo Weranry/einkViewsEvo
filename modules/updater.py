@@ -9,6 +9,7 @@
 """
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -208,36 +209,51 @@ def _install_requirements(root, ref, names):
     清单从 `git show <ref>:<file>` 取，不动工作区：这样 pip 失败时工作区代码还是旧的、
     依赖也还是旧的，两边一致（若先覆盖代码再装依赖，中途失败会留下「新代码 + 旧依赖」
     这种半截状态）。
+
+    清单之间会互相引用（`requirements-local.txt` 第一行就是 `-r requirements.txt`），
+    pip 把 `-r` 的相对路径解析成「相对当前清单所在目录」——只把一份清单丢进 /tmp，
+    嵌套引用就会去找 `/tmp/requirements.txt` 并报 `Could not open requirements file`。
+    所以这里把远端存在的几份清单一并写进**同一个临时目录**，保持相对位置再交给 pip。
     """
-    errors = []
-    for name in names:
-        code, content, err = _run_git(root, ['show', f'{ref}:{name}'])
-        if code != 0 or not content:
-            errors.append(err or f'{name} 读取失败')
-            continue
-        tmp = None
-        try:
-            fd, tmp = tempfile.mkstemp(prefix='einkviews-req-', suffix='.txt')
-            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+    tmpdir = None
+    try:
+        tmpdir = tempfile.mkdtemp(prefix='einkviews-req-')
+    except OSError as exc:
+        return str(exc)
+    try:
+        paths = {}
+        for name in _REQUIREMENTS_CANDIDATES:
+            code, content, _err = _run_git(root, ['show', f'{ref}:{name}'])
+            if code != 0 or not content:
+                continue
+            path = os.path.join(tmpdir, name)
+            with open(path, 'w', encoding='utf-8') as f:
                 f.write(content + '\n')
-            proc = subprocess.run(
-                [sys.executable, '-m', 'pip', 'install', '-r', tmp],
-                cwd=root, timeout=_PIP_TIMEOUT,
-                capture_output=True, text=True, encoding='utf-8', errors='replace',
-            )
-            if proc.returncode == 0:
-                # 成功一份即可：requirements-local.txt 内含 `-r requirements.txt`，两者都覆盖
-                return ''
-            errors.append((proc.stderr or proc.stdout or '').strip()[-500:])
-        except Exception as exc:
-            errors.append(str(exc))
-        finally:
-            if tmp:
-                try:
-                    os.unlink(tmp)
-                except OSError:
-                    pass
-    return '；'.join(e for e in errors if e)[-500:]
+            paths[name] = path
+        if not paths:
+            return '依赖清单读取失败'
+
+        errors = []
+        for name in names:
+            path = paths.get(name)
+            if not path:
+                errors.append(f'{name} 读取失败')
+                continue
+            try:
+                proc = subprocess.run(
+                    [sys.executable, '-m', 'pip', 'install', '-r', path],
+                    cwd=root, timeout=_PIP_TIMEOUT,
+                    capture_output=True, text=True, encoding='utf-8', errors='replace',
+                )
+                if proc.returncode == 0:
+                    # 成功一份即可：requirements-local.txt 内含 `-r requirements.txt`，两者都覆盖
+                    return ''
+                errors.append((proc.stderr or proc.stdout or '').strip()[-500:])
+            except Exception as exc:
+                errors.append(str(exc))
+        return '；'.join(e for e in errors if e)[-500:]
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 def apply_update(root=None, remote='origin', branch='', download_only=False):
