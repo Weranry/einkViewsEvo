@@ -5,7 +5,7 @@ from modules.register.auto_json_routes import register_json_routes
 from modules.register.auto_page_routes import register_page_routes
 
 PLUGIN_NAME = "openmeteo"
-PLUGIN_DESCRIPTION = "Open-Meteo 天气（实况卡片 + 多日预报）"
+PLUGIN_DESCRIPTION = "Open-Meteo 天气（实况 + 预报 + 自定义 + MCDU）"
 
 router = APIRouter()
 plugin_dir = os.path.dirname(os.path.abspath(__file__))

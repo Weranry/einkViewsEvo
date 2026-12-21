@@ -58,10 +58,24 @@ def _route_rows(route_objects):
 
 
 def _view_sizes(plugin_name, kind):
-    """视图种类下的可选尺寸（与插件面板同一套口径，见 available_view_sizes）"""
-    from modules.register.auto_view_routes import available_view_sizes
-    return available_view_sizes(
+    """视图种类下的可选尺寸 → `{尺寸键: 像素宽高}`（与插件面板同一套口径，见
+    `available_view_size_dims`）；标准尺寸的宽高由框架 SIZES 决定，视图不重复声明。"""
+    from modules.register.auto_view_routes import available_view_size_dims
+    return available_view_size_dims(
         plugin_name, os.path.join(resolve_plugin_dir(plugin_name), 'view'), kind)
+
+
+def _size_label(size, dims):
+    """尺寸标签：标准尺寸只写键，插件自定义尺寸补像素宽高。
+
+    自定义尺寸（如 `v5xl`）光看键名不知道对应多大的屏，访客页又是给不熟悉插件的人看的。
+    """
+    if not dims:
+        return size
+    from modules.generate_views.canvas_factory import SIZES
+    if tuple(SIZES.get(size) or ()) == tuple(dims):
+        return size
+    return f'{size} {dims[0]}×{dims[1]}'
 
 
 def _plugin_params(plugin_name):
@@ -117,7 +131,8 @@ def _route_html(row, plugin_name, lang):
     if sizes:
         sub_html = '<div class="rtsub"><span class="rtsub-k">%s</span>%s</div>' % (
             _esc(t('explore.sizes', lang)),
-            ''.join('<span class="rtsub-v">%s</span>' % _esc(s) for s in sizes))
+            ''.join('<span class="rtsub-v">%s</span>' % _esc(_size_label(size, dims))
+                    for size, dims in sizes.items()))
     return ('<div class="rt"><span class="m">%s</span><div class="rtb">'
             '<span class="p">%s</span>%s</div></div>'
             % (_esc(method), _esc(path), sub_html))

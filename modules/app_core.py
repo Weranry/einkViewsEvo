@@ -47,7 +47,7 @@ _BODY_LIMIT_SKIP_PATHS = ('/admin/api/backup/restore', '/admin/api/plugins/insta
 
 # 框架版本：/healthz 的返回值、FastAPI app.version 与插件清单的 min_framework_version
 # 判定共用这一份来源，避免三处各写一个字面量。
-FRAMEWORK_VERSION = '1.0.40'
+FRAMEWORK_VERSION = '1.0.41'
 
 # 未完成初始化时插件路由的拒绝文案（与首页提示同一件事，见 setup_gate_middleware）
 _SETUP_MESSAGE = '系统尚未完成初始化：请先在 /login 用初始账号 admin / admin123 登录并立即修改密码'
@@ -507,6 +507,11 @@ def create_app(mode='vercel'):
         # 必须在 register_plugins 之前挂上：真有个叫 device 的插件时，设备入口优先命中。
         from modules.device.routes import router as device_router
         app.include_router(device_router)
+        # MCP 端点（给 AI Agent 用）：/mcp 在 AUTH_WHITELIST 里放行，路由内用
+        # Authorization: Bearer <evkey> 自行鉴权，并复用账号用户组权限（见 modules/mcp/）。
+        # 同样挂在 register_plugins 之前，避免被同名插件抢走路径。
+        from modules.mcp.routes import router as mcp_router
+        app.include_router(mcp_router)
 
         # 文本响应压缩：注册在 body_limit 之前，让 body_limit 保持最外层（最先执行、
         # 在读 body 之前就能拒掉超限请求）。只压文本族，设备端取回的图片一律放行。

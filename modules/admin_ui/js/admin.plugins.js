@@ -138,9 +138,16 @@ function showPluginRoutes(pname){
     '<span class="lg-item"><i class="dot dot-off"></i>'+T('user.disabled','禁用')+'</span></div></div>';
   if(!routes.length){h+='<div class="empty">'+T('plugin.no_routes','该插件暂无路由')+'</div>'}
   else{
-    h+='<table style="margin-top:16px"><thead><tr><th>'+T('test.col_path','路径')+'</th><th class="col-dot">'+T('user.legend_status','状态')+'</th><th class="col-act">'+T('core.col_action','操作')+'</th></tr></thead><tbody>';
+    h+='<table style="margin-top:16px"><thead><tr><th>'+T('test.col_path','路径')+'</th><th>'+T('plugin.col_sizes','尺寸')+'</th><th class="col-dot">'+T('user.legend_status','状态')+'</th><th class="col-act">'+T('core.col_action','操作')+'</th></tr></thead><tbody>';
     routes.forEach(function(r){
+      /* 自定义尺寸补像素宽高：只写 v5xl 看不出这块屏多大，标准尺寸保持原样 */
+      var dims=r.size_dims||{};
+      var sizes=(r.sizes||[]).map(function(s){
+        var d=dims[s];
+        return d?(s+' '+d[0]+'×'+d[1]):s;
+      }).join(' / ');
       h+='<tr><td class="mono ellip" title="'+esc(r.path)+'">'+esc(r.path)+'</td>';
+      h+='<td class="mono dim ellip" title="'+esc(sizes)+'">'+esc(sizes||'—')+'</td>';
       h+='<td class="col-dot">'+dotHtml(r.disabled?'dot-off':'dot-on',r.disabled?T('user.disabled','禁用'):T('user.enabled','启用'))+'</td>';
       h+='<td><span class="sw sm'+(r.disabled?'':' on')+'" data-act="route-toggle" data-path="'+esc(r.path)+'" data-en="'+(r.disabled?'0':'1')+'"><span class="sw-track"></span></span></td></tr>';
     });

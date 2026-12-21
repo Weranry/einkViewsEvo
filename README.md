@@ -33,7 +33,7 @@ python -B run.py -prod  # 生产模式：启用鉴权，其余同 dev
 
 包含全部能力：资源缓存、SQLite 数据库（账号/用户组/权限/统计）、请求日志、管理面板 `/admin`。本地测试和自托管生产都用这个入口。
 
-存活探针 `GET /healthz`（**只在本地链路注册**，Vercel 侧没有）返回 `{"success":true,"status":"ok","mode":"dev","version":"1.0.30"}`。它不查库、不渲染、不写请求日志、不占限流额度，也不需要 evkey，专门给 Uptime Kuma / systemd / Docker healthcheck 这类外部监控轮询用——用 `/` 去探活会把 `request_logs` 刷满、还可能被限流。
+存活探针 `GET /healthz`（**只在本地链路注册**，Vercel 侧没有）返回 `{"success":true,"status":"ok","mode":"dev","version":"1.0.41"}`。它不查库、不渲染、不写请求日志、不占限流额度，也不需要 evkey，专门给 Uptime Kuma / systemd / Docker healthcheck 这类外部监控轮询用——用 `/` 去探活会把 `request_logs` 刷满、还可能被限流。
 
 Prometheus 指标出口 `GET /metrics`（同样只在本地链路注册，Prometheus 文本格式，手写于 `modules/utils/metrics.py`，不引第三方库）与 `/healthz` 同源：免鉴权、不占限流额度、不写请求日志。默认完全公开，配 `METRICS_TOKEN` 后需带 `?token=` 或 `Authorization: Bearer`，否则 403。指标覆盖进程（模式/版本/运行时长/RSS/库大小）、渲染（并发占用/累计/缓存命中/最近与最慢耗时）、插件请求数、限流拒绝数、共享后端与 leader 状态、日志队列、字体缓存、**鉴权缓存命中率**、预渲染缓存。每个请求还会带 `X-Request-ID`（请求头已有则复用）并在响应头回写，错误堆栈前会打一行 `[req=xxx] METHOD PATH STATUS ms`。
 
@@ -89,6 +89,15 @@ Vercel 侧只需配置前两个（`EVKEY` 必填，`AUTH_ENABLE` 可选）：`PO
 
 启用鉴权后的校验顺序：数据库用户（账号下的 evkey）→ 环境变量 `EVKEY`。本地模式若数据库里已有账号，则优先按数据库匹配；Vercel 模式不查库，直接比对 `EVKEY` 环境变量。
 
+## MCP 接口（给 AI Agent 用）
+
+`POST /mcp`（Streamable HTTP，JSON-RPC 2.0 最小子集：`initialize` / `notifications/*` / `ping` / `tools/list` / `tools/call`，无状态、不提供 SSE，`GET /mcp` 回 405）。手写实现，不引第三方依赖；代码在 `modules/mcp/`（`routes.py` 协议外壳与限流/审计、`auth.py` 鉴权、`tools.py` 工具集）。
+
+- **鉴权**：`Authorization: Bearer <evkey>`。有账号的库只认库里的 evkey（受账号/密钥启用状态约束，可随时吊销）；没有账号的极简部署回落到环境变量 `EVKEY`。工具一律按该账号的用户组权限、设备归属执行（与设备取图同口径）。
+- **工具**：`list_plugins` / `list_views`（插件、视图种类、可选尺寸与像素宽高、参数 schema）、`render_preview`（出预览图，返回 image content）、`list_devices` / `get_device_status`、`push_to_device`（替换或追加设备渲染项，设备下次唤醒拉图时生效）、`list_prerender_tasks` / `run_prerender_task`。
+- **开关与限流**：配置项 `MCP_ENABLE`（False 返回 404）、`MCP_RATE_PER_MINUTE`（按账号计数，0 不限）。每次 `tools/call` 写一条审计日志（`method=MCP`，`path=tool:<name>`）。
+- **接入**：在 MCP 客户端里填 `https://<你的域名>/mcp`，请求头带 `Authorization: Bearer <evkey>` 即可；推荐流程 `list_views → render_preview → push_to_device`。
+
 ## 代码结构（关键模块）
 
 | 模块 | 职责 |
@@ -108,6 +117,7 @@ Vercel 侧只需配置前两个（`EVKEY` 必填，`AUTH_ENABLE` 可选）：`PO
 | `modules/utils/timezone.py` | 统一时区与时间戳工具（`utc_now_iso()` 等），其他模块不得自行拼时间字符串 |
 | `modules/prerender/` | 定时预渲染：`keying`（缓存键）/`params`（参数解析，与路由共用）/`artifact`（成品编码为索引数组与按 `cmode` 解码）/`store`（任务与成品缓存读写、命中路径、寿命回收）/`runner`（渲染单个任务）/`scheduler`（排期与调度循环，支持固定间隔 / 每日多时刻 / 5 段 cron）/`memcache`（命中路径的内存成品缓存）/`alerts`（任务失败时 POST 通用 JSON webhook） |
 | `modules/utils/login_guard.py` | 登录防撞库（未启用共享后端时是进程内内存，按账号与来源 IP 分别计数锁定） |
+| `modules/mcp/` | MCP（AI Agent）接口：`routes.py`（`POST /mcp` 的 JSON-RPC 外壳、开关/限流/审计）、`auth.py`（Bearer evkey 鉴权）、`tools.py`（插件目录/预览/设备/预渲染工具，薄封装现有模块） |
 | `modules/database/audit.py` | 配置变更审计日志（谁在什么时候改过哪个管理接口） |
 | `modules/generate_views/render_metrics.py` | 渲染耗时打点（内存，只供健康检查与最近耗时展示） |
 

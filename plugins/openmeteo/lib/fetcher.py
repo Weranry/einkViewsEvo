@@ -13,7 +13,7 @@ import httpx
 
 from modules.errors.errors import ParamError
 
-from .wmo_codes import describe, wind_direction
+from .wmo_codes import describe, describe_en, wind_direction
 
 GEOCODE_URL = 'https://geocoding-api.open-meteo.com/v1/search'
 DEFAULT_FORECAST_HOST = 'api.open-meteo.com'
@@ -28,6 +28,15 @@ _CURRENT_FIELDS = ('temperature_2m,relative_humidity_2m,apparent_temperature,is_
                    'precipitation,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure')
 _DAILY_FIELDS = ('weather_code,temperature_2m_max,temperature_2m_min,'
                  'sunrise,sunset,precipitation_probability_max')
+
+# MCDU 页用到的冷门 current 字段：露点、能见度、CAPE、冻结高度、
+# 边界层高度、VPD、整层水汽、抬升指数、对流抑制、QFE
+_MCDU_FIELDS = ('temperature_2m,dew_point_2m,visibility,cape,'
+                'freezing_level_height,boundary_layer_height,'
+                'vapour_pressure_deficit,total_column_integrated_water_vapour,'
+                'lifted_index,convective_inhibition,wind_speed_10m,'
+                'wind_direction_10m,wind_gusts_10m,pressure_msl,'
+                'surface_pressure,weather_code')
 
 _WEEKDAYS = ('周一', '周二', '周三', '周四', '周五', '周六', '周日')
 
@@ -95,6 +104,19 @@ def build_forecast_url(lat, lon, days, host=None):
     return f'{forecast_url_base(host)}?{urlencode(query)}'
 
 
+def build_mcdu_url(lat, lon, host=None):
+    """MCDU 页数据：UTC 时间、节为单位，只取 current，不拉逐日预报。"""
+    query = {
+        'latitude': lat,
+        'longitude': lon,
+        'current': _MCDU_FIELDS,
+        'timezone': 'UTC',
+        'wind_speed_unit': 'kn',
+        'forecast_days': 1,
+    }
+    return f'{forecast_url_base(host)}?{urlencode(query)}'
+
+
 def _get_json(client, url):
     try:
         response = client.get(url)
@@ -158,6 +180,48 @@ def parse_forecast(payload, name, lat, lon):
         'current': current,
         'daily': daily,
     }
+
+
+def parse_mcdu(payload, lat, lon):
+    """MCDU 页原始数值；缺失字段保留 None，由视图统一显示 N/A。"""
+    cur = payload.get('current') or {}
+    code = _as_int(cur.get('weather_code'), 999)
+    return {
+        'time': str(cur.get('time') or ''),
+        'lat': lat,
+        'lon': lon,
+        'elevation': _as_float(payload.get('elevation'), None),
+        'temp': _as_float(cur.get('temperature_2m'), None),
+        'dew': _as_float(cur.get('dew_point_2m'), None),
+        'vis': _as_float(cur.get('visibility'), None),
+        'cape': _as_float(cur.get('cape'), None),
+        'frzlvl': _as_float(cur.get('freezing_level_height'), None),
+        'blh': _as_float(cur.get('boundary_layer_height'), None),
+        'vpd': _as_float(cur.get('vapour_pressure_deficit'), None),
+        'tcwv': _as_float(cur.get('total_column_integrated_water_vapour'), None),
+        'li': _as_float(cur.get('lifted_index'), None),
+        'cin': _as_float(cur.get('convective_inhibition'), None),
+        'wind': _as_float(cur.get('wind_speed_10m'), None),
+        'dir': _as_float(cur.get('wind_direction_10m'), None),
+        'gust': _as_float(cur.get('wind_gusts_10m'), None),
+        'qnh': _as_float(cur.get('pressure_msl'), None),
+        'qfe': _as_float(cur.get('surface_pressure'), None),
+        'code': code,
+        'condition': describe_en(code),
+    }
+
+
+async def fetch_mcdu(city=None, lat=None, lon=None, host=None, **_ignored):
+    """MCDU 页取数：UTC、节、current 单帧。"""
+    _, lat_v, lon_v = resolve_location(city, lat, lon)
+    async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+        try:
+            response = await client.get(build_mcdu_url(lat_v, lon_v, host))
+            response.raise_for_status()
+            payload = response.json()
+        except httpx.HTTPError as exc:
+            raise ParamError(f'天气数据获取失败: {exc}')
+    return parse_mcdu(payload, lat_v, lon_v)
 
 
 async def fetch_weather(city=None, lat=None, lon=None, days=3, host=None, **_ignored):

@@ -1,0 +1,11 @@
+{
+  "name": "color_test_4c",
+  "version": "1.1.1",
+  "description": "四色墨水屏信息屏：v5xl（272×792）热榜 / h5xl（792×272）天气面板，兼作白黑红黄发色校验",
+  "author": "eInkViews",
+  "min_framework_version": "1.0.41",
+  "dependencies": {
+    "plugins": [],
+    "python": []
+  }
+}

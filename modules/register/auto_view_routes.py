@@ -7,17 +7,39 @@ from modules.generate_views.image_output import save_image
 from modules.utils import plog
 
 
-def available_view_sizes(plugin_name, view_dir, kind):
-    """`view/<kind>/` 下**真正可用**的尺寸：能导入且实现了 `generate_image` 的模块。
+def _declared_size(mod):
+    """视图模块声明的画布尺寸 `(宽, 高)`；没声明（标准尺寸）返回 None。
+
+    标准尺寸由框架 `canvas_factory.SIZES` 决定，视图不必重复写；非标准尺寸在视图
+    模块里写 `WIDTH` / `HEIGHT`（或 `SIZE = (宽, 高)`），框架据此把设备上报宽高
+    反查成尺寸键，面板与访客页也据此标出像素尺寸。
+    """
+    size = getattr(mod, 'SIZE', None)
+    if isinstance(size, (tuple, list)) and len(size) == 2:
+        try:
+            return int(size[0]), int(size[1])
+        except (TypeError, ValueError):
+            return None
+    try:
+        width = int(getattr(mod, 'WIDTH', None))
+        height = int(getattr(mod, 'HEIGHT', None))
+    except (TypeError, ValueError):
+        return None
+    return (width, height) if width > 0 and height > 0 else None
+
+
+def available_view_size_dims(plugin_name, view_dir, kind):
+    """`view/<kind>/` 下**真正可用**的尺寸 → 模块声明的画布尺寸（未声明为 None）。
 
     目录里除了 hxl / h2xl，还住着 utils.py、drawer.py 这类被视图 import 的辅助模块，
-    它们不是尺寸——请求 `/插件/view/<种类>?size=utils` 必然 400。插件面板与访客导航页
-    展示「可选尺寸」时按同一口径过滤，否则会把辅助模块的名字当成尺寸列给用户。
+    它们不是尺寸——请求 `/插件/view/<种类>?size=utils` 必然 400。这里只收「能导入且
+    实现了 `generate_image`」的模块，并带回每个尺寸的像素宽高：尺寸键本身看不出屏幕
+    多大，自定义尺寸尤其需要（如 `v5xl` 是 272×792）。
     """
     kind_path = os.path.join(view_dir, kind)
     if not os.path.isdir(kind_path):
-        return []
-    sizes = []
+        return {}
+    sizes = {}
     for entry in sorted(os.listdir(kind_path)):
         if entry.startswith('_') or entry.startswith('.') or not entry.endswith('.py'):
             continue
@@ -28,7 +50,7 @@ def available_view_sizes(plugin_name, view_dir, kind):
             # 导入就失败的模块本就不可能出图（缺依赖 / 语法错），不列为可选尺寸
             continue
         if hasattr(mod, 'generate_image'):
-            sizes.append(size)
+            sizes[size] = _declared_size(mod)
     return sizes
 
 

@@ -11,8 +11,9 @@ create_canvas = canvas_factory.create_canvas
 finalize_image_common = canvas_factory.finalize_image_common
 
 from ...lib.fetcher import fetch_weather
-from ..common import (load_font, load_icon_font, draw_at, draw_right, draw_centered,
-                      draw_icon, divider, fmt_temp, draw_temp_block, draw_metric_columns)
+from ..common import (load_font, load_icon_font, ICON_SIZE_MAIN, draw_at, draw_right,
+                      draw_centered, draw_icon, divider, fmt_temp, draw_temp_block,
+                      draw_metric_columns)
 from .utils import draw_header, draw_range, metric_items
 
 MARGIN = 16
@@ -28,7 +29,7 @@ async def generate_image(city=None, lat=None, lon=None, days=3,
 
     text_font = load_font(16)
     num_font = load_font(64)
-    icon_font = load_icon_font(56)  # 图标不受 16 倍数限制，按主区高度取满
+    icon_font = load_icon_font(ICON_SIZE_MAIN)
 
     # 页眉：城市 + 日期，同为 16 直接同一 y
     draw_header(draw, data, MARGIN, w, text_font, text_font, y=8)

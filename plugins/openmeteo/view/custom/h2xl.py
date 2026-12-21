@@ -2,7 +2,7 @@
 
 设计稿骨架（7color）：
 - y=52、y=204 两条 x=50→350 的 2px 横线；底部 x=150、250 两条 216→284 的竖线
-- 左上地址（24px）；主区左侧天气名 + 当前温度（24px），右侧 96px 天气图标
+- 左上地址（24px）；主区左侧天气名 + 当前温度（24px），右侧 48px 天气图标
 - 底部三栏：今天 / 明天 / 后天
 
 补充内容：右上日期、体感/湿度/风/气压指标、图标下更新时间、底部三日预报。
@@ -14,8 +14,9 @@ create_canvas = canvas_factory.create_canvas
 finalize_image_common = canvas_factory.finalize_image_common
 
 from ...lib.fetcher import fetch_weather
-from ..common import (load_font, load_icon_font, draw_at, draw_right, draw_centered,
-                      draw_icon, text_size, fit_text, fmt_temp)
+from ..common import (load_font, load_icon_font, ICON_SIZE_MAIN, ICON_SIZE_THUMB,
+                      draw_at, draw_right, draw_centered, draw_icon, text_size,
+                      fit_text, fmt_temp)
 
 # 设计稿坐标
 LEFT = 50
@@ -82,7 +83,7 @@ async def generate_image(city=None, lat=None, lon=None, days=3,
 
     font24 = load_font(24)
     font16 = load_font(16)
-    icon_font = load_icon_font(96)
+    icon_font = load_icon_font(ICON_SIZE_MAIN)
 
     # 页眉：地址 + 日期
     name = fit_text(draw, data['location']['name'], font24, 170)
@@ -117,7 +118,7 @@ async def generate_image(city=None, lat=None, lon=None, days=3,
     for x in (150, 250):
         draw.line([(x, CELL_TOP), (x, CELL_BOTTOM)], fill=BLACK, width=2)
 
-    icon_small = load_icon_font(24)
+    icon_small = load_icon_font(ICON_SIZE_THUMB)
     for i, (x0, x1) in enumerate(CELL_X):
         if i >= len(data['daily']):
             break

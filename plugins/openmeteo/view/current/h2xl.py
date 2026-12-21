@@ -1,6 +1,6 @@
 """H2XL（400×300）横屏实况天气卡：与 hxl 同一套画面语言，独立坐标。
 
-字号仍只用 16 的倍数，多出的高度给更大的图标（80）与温度（96）、
+字号仍只用 16 的倍数，多出的高度给图标（48）与温度（96）、
 更松的行距，以及独立的页脚温度区间（32）——层级靠尺寸差，不靠小字。
 """
 import importlib
@@ -10,8 +10,9 @@ create_canvas = canvas_factory.create_canvas
 finalize_image_common = canvas_factory.finalize_image_common
 
 from ...lib.fetcher import fetch_weather
-from ..common import (load_font, load_icon_font, draw_at, draw_right, draw_centered,
-                      draw_icon, divider, fmt_temp, draw_temp_block, draw_metric_columns)
+from ..common import (load_font, load_icon_font, ICON_SIZE_MAIN, draw_at, draw_right,
+                      draw_centered, draw_icon, divider, fmt_temp, draw_temp_block,
+                      draw_metric_columns)
 from .utils import draw_header, draw_range, metric_items
 
 MARGIN = 20
@@ -29,7 +30,7 @@ async def generate_image(city=None, lat=None, lon=None, days=3,
     text_font = load_font(16)
     num_font = load_font(96)
     unit_font = load_font(32)
-    icon_font = load_icon_font(88)  # 图标不受 16 倍数限制，按主区高度取满
+    icon_font = load_icon_font(ICON_SIZE_MAIN)
 
     # 页眉：城市 32 + 日期 16（底缘对齐）
     draw_header(draw, data, MARGIN, w, title_font, text_font, y=12)

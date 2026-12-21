@@ -45,6 +45,9 @@ AUTH_WHITELIST = [
     # 走全站鉴权中间件会被当成未登录访客直接 401。放行不等于不设防——每条 /device
     # 路由内部都要自己复核令牌与用户组权限（见 modules/device/routes.py）。
     '/device',
+    # MCP 端点：/mcp 自带 Authorization: Bearer <evkey> 鉴权（见 modules/mcp/），
+    # 放行后由路由内部解析账号身份并做用户组权限校验，不放行会被 evkey 中间件先拦成 401。
+    '/mcp',
 ]
 # evkey 申请是否需要管理员审批（True=需审批，False=自动批准）
 EVKEY_APPROVAL_REQUIRED = True
@@ -91,6 +94,8 @@ RATE_LIMIT_WHITELIST = [
     # 注意「计次额度」不同：设备取图会在路由内按属主账号单独消耗一份（quota_limit /
     # quota_period），与网页端共用同一份账号额度。
     '/device',
+    # MCP 端点按账号单独限流（MCP_RATE_PER_MINUTE），不走全站按 evkey 的分钟级计数。
+    '/mcp',
 ]
 # 限流器内部存储最大条目数
 RATE_LIMITER_STORE_MAXSIZE = 10000
@@ -232,6 +237,12 @@ DEVICE_RATE_LIMIT_SLEEP_SECONDS = 60
 # 电池 <= 0 表示设备没上报，不参与判断；rssi 同理（0 不是合法 dBm）。
 DEVICE_LOW_BATTERY_MV = 3400
 DEVICE_LOW_BATTERY_SLEEP_FACTOR = 2.0
+
+#----------------------MCP（AI Agent 接口）------------------------------------#
+# 是否开放 POST /mcp 端点（False = 返回 404）。鉴权用 Authorization: Bearer <evkey>。
+MCP_ENABLE = True
+# 每个账号（或环境变量 EVKEY 身份）每分钟最多工具调用次数；0 = 不限。
+MCP_RATE_PER_MINUTE = 120
 DEVICE_WEAK_RSSI_DBM = -85
 DEVICE_WEAK_RSSI_SLEEP_FACTOR = 1.5
 # 幂等键保留时长（秒）：同一个 Idempotency-Key 在这段时间内重试会拿到同一份响应。

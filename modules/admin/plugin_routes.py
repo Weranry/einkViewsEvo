@@ -30,6 +30,8 @@ async def admin_plugins(request: Request):
             'name': '',
             'disabled': route['path'] in disabled_routes,
             'sizes': route['sizes'],
+            # 自定义尺寸的像素宽高（标准尺寸为 None），面板据此把 v5xl 这类键标成 272×792
+            'size_dims': route.get('size_dims') or {},
         } for route in scan_plugin_routes(pn)]
         if routes:
             plugin_routes[pn] = routes

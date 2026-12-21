@@ -10,8 +10,8 @@ create_canvas = canvas_factory.create_canvas
 finalize_image_common = canvas_factory.finalize_image_common
 
 from ...lib.fetcher import fetch_weather
-from ..common import (load_font, load_icon_font, draw_centered, draw_icon,
-                      divider, vdivider)
+from ..common import (load_font, load_icon_font, ICON_SIZE_COMPACT,
+                      draw_centered, draw_icon, divider, vdivider)
 from .utils import draw_header, draw_day_range_inline, draw_day_range_stacked
 
 MARGIN = 16
@@ -27,8 +27,7 @@ async def generate_image(city=None, lat=None, lon=None, days=3,
 
     text_font = load_font(16)
     stacked = n >= 6  # 窄列：高低温上下两行
-    # 图标不受 16 倍数限制：宽列取满栏高，窄列收一点避让栏线
-    icon_font = load_icon_font(28 if stacked else 36)
+    icon_font = load_icon_font(ICON_SIZE_COMPACT)
 
     draw_header(draw, data, n, MARGIN, w, text_font, text_font, y=8)
     divider(draw, 30, MARGIN, w - MARGIN)
@@ -38,10 +37,11 @@ async def generate_image(city=None, lat=None, lon=None, days=3,
     for i, day in enumerate(daily):
         cx = x0 + col_w * i + col_w // 2
         draw_centered(draw, cx, 36, day['weekday'], text_font, fill=1, max_width=col_w - 8)
-        draw_centered(draw, cx, 56, str(day['date'])[5:], text_font, fill=1)
+        # 日期上移 2px，给 36px 图标的顶部留出空间
+        draw_centered(draw, cx, 54, str(day['date'])[5:], text_font, fill=1)
         draw_icon(draw, cx, 88, day['icon'], icon_font, fill=1)
         if stacked:
-            draw_centered(draw, cx, 106, day['condition'], text_font, fill=1, max_width=col_w - 4)
+            draw_centered(draw, cx, 108, day['condition'], text_font, fill=1, max_width=col_w - 4)
             draw_day_range_stacked(draw, cx, 124, 142, day, text_font, text_font)
             # 窄列省掉「雨」前缀，概率数字本身已表意
             draw_centered(draw, cx, 162, f'{day["precip_prob"]}%', text_font, fill=1)

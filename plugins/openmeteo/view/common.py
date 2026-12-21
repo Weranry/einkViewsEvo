@@ -23,8 +23,13 @@ def load_font(size):
         return ImageFont.load_default()
 
 
+ICON_SIZE_MAIN = 48      # 实况主图、h2xl 预报、custom 主图
+ICON_SIZE_COMPACT = 36   # hxl 多日预报
+ICON_SIZE_THUMB = 24     # custom 底部三日缩略图
+
+
 def load_icon_font(size):
-    return get_font(size, get_root_font_path("weather-icon.ttf"))
+    return get_font(size, get_root_font_path("MeteoconsMono.ttf"))
 
 
 def text_size(draw, text, font):
@@ -73,11 +78,32 @@ def draw_centered(draw, cx, y, text, font, fill, max_width=None):
     return w, h
 
 
+def _icon_ink(draw, glyph, font):
+    """图标的真实墨迹尺寸与绘制偏移 (w, h, ox, oy)。
+
+    `textbbox` 返回的是字身框，Meteocons Mono 的各字形墨迹只占字身框的一部分，
+    必须用 `getmask` 的像素包围盒才能拿到真实形状范围。
+    """
+    em = draw.textbbox((0, 0), glyph, font=font)
+    ink = font.getmask(glyph, mode='L').getbbox()
+    if not ink:
+        return 0, 0, em[0], em[1]
+    return ink[2] - ink[0], ink[3] - ink[1], em[0] + ink[0], em[1] + ink[1]
+
+
 def draw_icon(draw, cx, cy, glyph, font, fill=1):
-    """图标按墨迹框居中于 (cx, cy)——天气图标字形上下留白差异大，必须实测居中"""
-    bbox = draw.textbbox((0, 0), str(glyph), font=font)
-    w, h = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    draw.text((cx - w // 2 - bbox[0], cy - h // 2 - bbox[1]), str(glyph), fill=fill, font=font)
+    """图标按真实墨迹居中，并把最长边缩放到字号——消除各字形视觉大小差异"""
+    glyph = str(glyph)
+    size = getattr(font, 'size', None)
+    if size:
+        w, h, _, _ = _icon_ink(draw, glyph, font)
+        max_dim = max(w, h)
+        if max_dim:
+            scaled = max(1, int(round(size * size / max_dim)))
+            if abs(scaled - size) > 1:
+                font = load_icon_font(scaled)
+    w, h, ox, oy = _icon_ink(draw, glyph, font)
+    draw.text((cx - w // 2 - ox, cy - h // 2 - oy), glyph, fill=fill, font=font)
     return w, h
 
 

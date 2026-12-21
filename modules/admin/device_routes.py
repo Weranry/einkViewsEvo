@@ -137,20 +137,41 @@ async def _editable_task(request, task_id):
 
 # ======================== 序列化 ========================
 
-def _device_size_key(device):
-    """设备上报的宽高 → 标准尺寸键（插件 view 目录用的就是这些键）；非标准尺寸返回 ''。
+def _device_dims(device):
+    return int(device.get('width') or 0), int(device.get('height') or 0)
 
-    渲染项的尺寸从此项推导、不再让用户手选：选了设备显示不了的尺寸，设备只会收到
-    一张被裁切或拉伸的图。尺寸表以 `canvas_factory.SIZES` 为唯一来源。
+
+def _device_size_key(device):
+    """设备上报宽高 → 框架标准尺寸键；非标准尺寸返回 ''。
+
+    自定义尺寸的键只对具体路由有意义（同一块屏可能被不同插件用不同键实现），
+    由 `_route_size_key` 在路由上匹配，不在这里按设备推导——否则每台自定义尺寸
+    设备都要先扫一遍全部插件的视图。
     """
     from modules.generate_views.canvas_factory import SIZES
-    width = int(device.get('width') or 0)
-    height = int(device.get('height') or 0)
+    width, height = _device_dims(device)
     if width <= 0 or height <= 0:
         return ''
     for key, dims in SIZES.items():
         if tuple(dims) == (width, height):
             return key
+    return ''
+
+
+def _route_size_key(route, width, height):
+    """设备宽高 → 这条路由能用的尺寸键；路由没有对应尺寸返回 ''。
+
+    标准尺寸查框架 `SIZES`，插件自定义尺寸取视图模块声明的宽高（`scan_plugin_routes`
+    随路由带出 `size_dims`）。按路由自己的尺寸键匹配，而不是拿设备侧推导出的那一个
+    键去比对：同一块屏可能被不同插件用不同键实现。
+    """
+    from modules.generate_views.canvas_factory import SIZES
+    declared = route.get('size_dims') or {}
+    for size in route.get('sizes') or []:
+        # 标准键以框架 SIZES 为准，只有非标准键才看视图模块的声明
+        dims = SIZES.get(size) or declared.get(size)
+        if dims and tuple(dims) == (width, height):
+            return size
     return ''
 
 
@@ -164,7 +185,7 @@ def _device_summary(device, task_count=0):
         'hw_uid': device.get('hw_uid') or '',
         'width': int(device.get('width') or 0),
         'height': int(device.get('height') or 0),
-        # 尺寸 / 输出格式都由上报值推导，前端只展示、不再提供选择
+        # 标准尺寸键；自定义尺寸的键只对具体路由有意义，由 device-options 按路由匹配后下发
         'size_key': _device_size_key(device),
         'palette': device.get('palette') or 'bw',
         'palette_override': device.get('palette_override') or '',
@@ -239,35 +260,42 @@ def _size_error(request, device):
 async def _validate_task(request, user, device, plugin_name, route_path, params):
     """渲染项写入前的三重校验：插件可达 → 路由与尺寸可用 → 参数符合插件 schema。
 
-    尺寸不再由请求体决定：一律取设备上报宽高对应的标准尺寸。这样即使旧页面、脚本或
-    脏请求传了别的尺寸，也不会把一台 200×200 的设备配成 800×480 的渲染项。
+    尺寸不再由请求体决定：一律取设备上报宽高对应的尺寸（标准尺寸或插件自定义尺寸）。
+    这样即使旧页面、脚本或脏请求传了别的尺寸，也不会把一台 200×200 的设备配成
+    800×480 的渲染项。
+
+    返回 `(尺寸键, 错误响应)`：校验通过时错误为 None。尺寸必须由这里一起给出——
+    同一块屏可能被不同插件用不同尺寸键实现，不能在外面先按设备推导一个键再比对。
 
     偏「让用户当场改对」：取图路径（`/device/image`）每次都会再复核一遍插件与路由权限，
     所以这里漏了也不会越权，但会让用户在设备上看到一张模糊的 404 而不是一条明确的 400。
     """
     if not plugin_name or not route_path:
-        return error_response(t_req(request, 'account.dev_task_incomplete'), 400)
-    size = _device_size_key(device)
-    if not size:
-        return _size_error(request, device)
+        return '', error_response(t_req(request, 'account.dev_task_incomplete'), 400)
+    width, height = _device_dims(device)
+    if width <= 0 or height <= 0:
+        return '', _size_error(request, device)
     from modules.database.access import check_user_plugin_access, check_user_route_access
     group_id = user.get('group_id')
     if not check_user_plugin_access(group_id, plugin_name):
-        return error_response(t_req(request, 'account.dev_task_no_perm'), 403)
+        return '', error_response(t_req(request, 'account.dev_task_no_perm'), 403)
     routes = await asyncio.to_thread(scan_plugin_routes, plugin_name)
     route = next((r for r in routes if r['path'] == route_path), None)
-    if route is None or route['kind'] != 'view' or size not in route['sizes']:
-        return error_response(t_req(request, 'account.dev_task_bad_route'), 400)
+    if route is None or route['kind'] != 'view' or not route['sizes']:
+        return '', error_response(t_req(request, 'account.dev_task_bad_route'), 400)
+    size = _route_size_key(route, width, height)
+    if not size:
+        return '', _size_error(request, device)
     if not check_user_route_access(group_id, route_path):
-        return error_response(t_req(request, 'account.dev_task_no_perm'), 403)
+        return '', error_response(t_req(request, 'account.dev_task_no_perm'), 403)
     from modules.plugins.plugin_loader import get_view_args_schema
     from modules.plugins.view_args import validate_view_args
     schema = await asyncio.to_thread(get_view_args_schema, plugin_name, resolve_plugin_dir(plugin_name))
     try:
         validate_view_args(schema, params or {}, RESERVED_QUERY_PARAMS)
     except ParamError as exc:
-        return error_response(str(exc), 400)
-    return None
+        return '', error_response(str(exc), 400)
+    return size, None
 
 
 # ======================== 端点 ========================
@@ -387,9 +415,9 @@ async def my_device_options(request: Request):
         if err:
             return err
     size_key = _device_size_key(device) if device else ''
-    if device is not None and not size_key:
-        # 非标准尺寸：没有任何插件视图能按原分辨率出图，直接返回空清单让前端给出提示，
-        # 不再跑一遍插件扫描
+    width, height = _device_dims(device) if device else (0, 0)
+    if device is not None and (width <= 0 or height <= 0):
+        # 没上报过屏幕参数：无法匹配任何视图，直接回空清单让前端给出提示
         return JSONResponse({
             'plugins': [], 'limits': _limits(), 'device_size': '',
             'device_width': int(device.get('width') or 0),
@@ -403,22 +431,28 @@ async def my_device_options(request: Request):
     # 插件清单取自启动时的扫描结果（与面板插件页同一个数据源），再按用户组权限过滤
     plugins = (getattr(request.app.state, 'plugin_result', {}) or {}).get('plugins', [])
     items = []
+    matched_size = ''
     for plugin in plugins:
         name = plugin.get('name')
-        if not name or not check_user_plugin_access(group_id, name):
+        if not name:
             continue
+        # 权限只影响「列不列出来」；尺寸匹配要先算，否则会被误判成「设备尺寸不支持」
+        has_plugin_access = check_user_plugin_access(group_id, name)
         routes = []
         for route in await asyncio.to_thread(scan_plugin_routes, name):
             # 设备渲染项只支持视图（`/device/image` 明确拒绝非 view 类型），
             # 这里就把 json / page 路由滤掉，免得前端列出一堆选了必然 400 的选项
             if route['kind'] != 'view' or not route['sizes']:
                 continue
-            if size_key:
-                # 设备的尺寸不在这个视图里实现 → 不显示；命中的只回这一种尺寸
-                if size_key not in route['sizes']:
+            if device is not None:
+                # 设备的像素尺寸不在这个视图里实现 → 不显示；命中的只回这一种尺寸。
+                # 按路由自己的尺寸键匹配，自定义尺寸插件不必和别的插件共用同一个键
+                matched = _route_size_key(route, width, height)
+                if not matched:
                     continue
-                route = dict(route, sizes=[size_key])
-            if not check_user_route_access(group_id, route['path']):
+                matched_size = matched_size or matched
+                route = dict(route, sizes=[matched])
+            if not has_plugin_access or not check_user_route_access(group_id, route['path']):
                 continue
             routes.append(route)
         if not routes:
@@ -430,11 +464,13 @@ async def my_device_options(request: Request):
             'schema': schema,
             'routes': routes,
         })
-    payload = {'plugins': items, 'limits': _limits(), 'device_size': size_key}
+    # 尺寸键只做展示与前端缓存键：标准尺寸优先，自定义尺寸取第一条命中的路由尺寸
+    payload = {'plugins': items, 'limits': _limits(), 'device_size': size_key or matched_size}
     if device is not None:
         payload['device_width'] = int(device.get('width') or 0)
         payload['device_height'] = int(device.get('height') or 0)
-        payload['size_unsupported'] = False
+        # 没有任何路由实现这个像素尺寸时才提示「不支持」；只是没权限不算
+        payload['size_unsupported'] = not matched_size
     return JSONResponse(payload)
 
 
@@ -613,14 +649,12 @@ async def create_my_device_task(device_id: str, request: Request):
         return error_response(t_req(request, 'msg.bad_json'), 400)
     plugin_name = str(body.get('plugin_name') or '').strip()
     route_path = str(body.get('route_path') or '').strip()
-    # 尺寸由设备上报值决定，忽略请求体里的 size（旧页面 / 脚本传什么都不采信）
-    size = _device_size_key(device)
-    if not size:
-        return _size_error(request, device)
     params = body.get('params')
     if not isinstance(params, dict):
         params = {}
-    invalid = await _validate_task(request, user, device, plugin_name, route_path, params)
+    # 尺寸由设备上报值决定，忽略请求体里的 size（旧页面 / 脚本传什么都不采信）；
+    # 键由路由匹配得到，自定义尺寸插件也能落到自己声明的那个键
+    size, invalid = await _validate_task(request, user, device, plugin_name, route_path, params)
     if invalid is not None:
         return invalid
     existing = await asyncio.to_thread(store.list_device_tasks, device['id'])
@@ -661,14 +695,11 @@ async def update_my_device_task(task_id: str, request: Request):
         return error_response(t_req(request, 'msg.bad_json'), 400)
     plugin_name = str(body.get('plugin_name') or task.get('plugin_name') or '').strip()
     route_path = str(body.get('route_path') or task.get('route_path') or '').strip()
-    # 尺寸始终跟随设备上报的宽高，旧渲染项也会在保存时被纠正
-    size = _device_size_key(device)
-    if not size:
-        return _size_error(request, device)
     params = body.get('params')
     if not isinstance(params, dict):
         params = store.load_task_params(task)
-    invalid = await _validate_task(request, user, device, plugin_name, route_path, params)
+    # 尺寸始终跟随设备上报的宽高，旧渲染项也会在保存时被纠正
+    size, invalid = await _validate_task(request, user, device, plugin_name, route_path, params)
     if invalid is not None:
         return invalid
     fields = {

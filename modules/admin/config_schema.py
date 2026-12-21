@@ -99,6 +99,8 @@ CONFIG_LABELS = {
     'DEVICE_RATE_PER_MINUTE':    {'label':'设备请求上限','desc':'每分钟；按 device:<id> 作用域计数，已鉴权设备的接口请求频次','category':'限流'},
     'DEVICE_ONBOARD_RATE_PER_MINUTE':{'label':'配网请求上限','desc':'每分钟；未鉴权的 register / pair 入口按来源 IP 计数。配网中的设备每 5 秒轮询一次，批量配网需按并发台数留余量','category':'限流'},
     'DEVICE_CLAIM_RATE_PER_MINUTE':{'label':'设备认领上限','desc':'每分钟；按账号计数的配对码认领次数，批量添加设备时可调大','category':'限流'},
+    'MCP_ENABLE':                {'label':'启用 MCP 接口','desc':'True=开放 POST /mcp（AI Agent 接口，Bearer evkey 鉴权）；False=返回 404','category':'鉴权'},
+    'MCP_RATE_PER_MINUTE':       {'label':'MCP 调用上限','desc':'每分钟；按账号计数的 MCP 工具调用次数；0 = 不限','category':'限流'},
     'DEVICE_MIN_SLEEP_SECONDS':  {'label':'最短下发间隔','desc':'秒；后端下发给设备的下限，防设备打爆后端（也防配置成 0 秒变成忙轮询）','category':'限流'},
     'DEVICE_MAX_SLEEP_SECONDS':  {'label':'最长下发间隔','desc':'秒；0 = 不限（间隔由设备排期决定，只保下限 60 秒）','category':'限流'},
     'DEVICE_OFFLINE_ALERT_MINUTES':{'label':'离线告警阈值','desc':'分钟；设备超过该时长没有回连即告警（status / image / telemetry 任一路径都算回连）。0 = 关闭；同一段连续离线只告一次','category':'鉴权'},

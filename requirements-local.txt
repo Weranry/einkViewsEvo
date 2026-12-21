@@ -3,4 +3,3 @@ cachetools==7.1.4
 uvicorn[standard]==0.40.0
 PyJWT==2.13.0
 redis==5.2.1
-skyfield==1.54

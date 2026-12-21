@@ -1,7 +1,7 @@
 {
   "name": "openmeteo",
-  "version": "1.1.0",
-  "description": "Open-Meteo 免密钥天气：实况卡片与多日预报，图标使用 weather-icon.ttf",
+  "version": "1.1.3",
+  "description": "Open-Meteo 免密钥天气：实况、多日预报、自定义排版与 MCDU 数据页",
   "author": "",
   "min_framework_version": "1.0.0",
   "dependencies": {

@@ -11,12 +11,14 @@ SUBDIRS = ('view', 'json_module', 'page')
 
 
 def scan_plugin_routes(plugin_name):
-    """→ [{'path': '/插件/种类/名称', 'name': 条目名, 'kind': 种类, 'sizes': [...]}]
+    """→ [{'path': '/插件/种类/名称', 'name': 条目名, 'kind': 种类,
+           'sizes': [...], 'size_dims': {尺寸键: (宽, 高)}}]
 
     `sizes` 只对 view 有意义：取真正实现了 `generate_image` 的模块（utils.py 这类辅助
-    模块不是尺寸），其余种类恒为空列表。
+    模块不是尺寸），其余种类恒为空列表。`size_dims` 是视图模块声明的自定义画布尺寸，
+    标准尺寸不在里面（由框架 `canvas_factory.SIZES` 提供）。
     """
-    from modules.register.auto_view_routes import available_view_sizes
+    from modules.register.auto_view_routes import available_view_size_dims
 
     base = plugin_dir(plugin_name)
     routes = []
@@ -30,16 +32,18 @@ def scan_plugin_routes(plugin_name):
             if entry.startswith('_') or entry.startswith('.'):
                 continue
             entry_path = os.path.join(sub_dir, entry)
-            sizes = []
+            sizes, size_dims = [], {}
             if os.path.isdir(entry_path):
                 route_path = f'/{plugin_name}/{suffix}/{entry}'
                 if sub == 'view':
-                    sizes = available_view_sizes(plugin_name, sub_dir, entry)
+                    size_dims = available_view_size_dims(plugin_name, sub_dir, entry)
+                    sizes = sorted(size_dims)
             elif entry.endswith('.py'):
                 route_path = f'/{plugin_name}/{suffix}/{entry[:-3]}'
             else:
                 continue
             routes.append({
-                'path': route_path, 'name': entry, 'kind': suffix, 'sizes': sizes,
+                'path': route_path, 'name': entry, 'kind': suffix,
+                'sizes': sizes, 'size_dims': size_dims,
             })
     return routes

@@ -429,6 +429,7 @@ CATALOG = {
     'plugin.disabled_count': '{n} 已禁用',
     'plugin.col_desc': '描述',
     'plugin.col_routes': '路由',
+    'plugin.col_sizes': '尺寸',
     'plugin.no_manifest_tip': '该插件没有 plugin.json',
     'plugin.no_manifest': '未声明清单',
     'plugin.route_count': '{n}',
