@@ -145,7 +145,7 @@ def _device_size_key(device):
     """设备上报宽高 → 框架标准尺寸键；非标准尺寸返回 ''。
 
     自定义尺寸的键只对具体路由有意义（同一块屏可能被不同插件用不同键实现），
-    由 `_route_size_key` 在路由上匹配，不在这里按设备推导——否则每台自定义尺寸
+    由 `_route_fits` 在路由上匹配，不在这里按设备推导——否则每台自定义尺寸
     设备都要先扫一遍全部插件的视图。
     """
     from modules.generate_views.canvas_factory import SIZES
@@ -158,21 +158,46 @@ def _device_size_key(device):
     return ''
 
 
-def _route_size_key(route, width, height):
-    """设备宽高 → 这条路由能用的尺寸键；路由没有对应尺寸返回 ''。
+def _route_fits(route, width, height):
+    """这条路由能挂到该设备上的尺寸 → `[(尺寸键, 基础旋转角)]`，空列表 = 一个都不匹配。
 
     标准尺寸查框架 `SIZES`，插件自定义尺寸取视图模块声明的宽高（`scan_plugin_routes`
-    随路由带出 `size_dims`）。按路由自己的尺寸键匹配，而不是拿设备侧推导出的那一个
-    键去比对：同一块屏可能被不同插件用不同键实现。
+    随路由带出 `size_dims`）。设备 W×H 同时接受 W×H 与 H×W 的视图：
+    后者渲染出来是横向的，必须再转 90° 才能落进设备坐标系，所以基础旋转角是 90。
     """
     from modules.generate_views.canvas_factory import SIZES
     declared = route.get('size_dims') or {}
+    fits = []
     for size in route.get('sizes') or []:
         # 标准键以框架 SIZES 为准，只有非标准键才看视图模块的声明
         dims = SIZES.get(size) or declared.get(size)
-        if dims and tuple(dims) == (width, height):
-            return size
-    return ''
+        if not dims:
+            continue
+        dims = tuple(dims)
+        if dims == (width, height):
+            fits.append((size, 0))
+        elif dims == (height, width):
+            fits.append((size, 90))
+    return fits
+
+
+def _rotate_for_fit(value, base):
+    """基础旋转角 + 是否翻转 → 规范化 rotate 参数；非法组合抛 ParamError。
+
+    base=0（宽高一致）只接受「不转」或 180°；base=90（宽高对调）只接受 90° 或 270°。
+    不这样卡的话，前端传错或旧脚本传 `rotate=90` 会得到一张宽高对不上的图。
+    """
+    from modules.errors.errors import ParamError
+    value = str(value or '').strip()
+    if base == 0:
+        if value in ('', 'h'):
+            return value
+    elif base == 90:
+        if value in ('', 'cc'):
+            return 'cc'
+        if value == 'c':
+            return 'c'
+    raise ParamError('api.err_rotate')
 
 
 def _device_summary(device, task_count=0):
@@ -190,6 +215,7 @@ def _device_summary(device, task_count=0):
         'palette': device.get('palette') or 'bw',
         'palette_override': device.get('palette_override') or '',
         'format': device.get('format') or 'array',
+        'invert': bool(device.get('invert')),
         'enabled': bool(device.get('enabled')),
         'schedule_type': device.get('schedule_type') or 'interval',
         'interval_seconds': int(device.get('interval_seconds') or 0),
@@ -257,21 +283,23 @@ def _size_error(request, device):
         w=int(device.get('width') or 0), h=int(device.get('height') or 0)), 400)
 
 
-async def _validate_task(request, user, device, plugin_name, route_path, params):
+async def _validate_task(request, user, device, plugin_name, route_path, params, size=''):
     """渲染项写入前的三重校验：插件可达 → 路由与尺寸可用 → 参数符合插件 schema。
 
-    尺寸不再由请求体决定：一律取设备上报宽高对应的尺寸（标准尺寸或插件自定义尺寸）。
-    这样即使旧页面、脚本或脏请求传了别的尺寸，也不会把一台 200×200 的设备配成
-    800×480 的渲染项。
+    尺寸由请求体显式给出（`size`），但只接受两类：与设备宽高一致的尺寸，以及与设备宽高
+    对调的尺寸（渲染后转 90° 落进设备坐标系）。一台 400×300 的设备因此既能挂 h2xl 也能
+    挂 v2xl，不再要求设备上报成 300×400。
 
-    返回 `(尺寸键, 错误响应)`：校验通过时错误为 None。尺寸必须由这里一起给出——
-    同一块屏可能被不同插件用不同尺寸键实现，不能在外面先按设备推导一个键再比对。
+    返回 `(尺寸键, 错误响应)`：校验通过时错误为 None。`rotate` 也在这里归一化——
+    「基础方向 + 是否翻转 180°」只允许两种合法结果，传错会得到宽高对不上的图。
 
     偏「让用户当场改对」：取图路径（`/device/image`）每次都会再复核一遍插件与路由权限，
     所以这里漏了也不会越权，但会让用户在设备上看到一张模糊的 404 而不是一条明确的 400。
     """
     if not plugin_name or not route_path:
         return '', error_response(t_req(request, 'account.dev_task_incomplete'), 400)
+    if not isinstance(params, dict):
+        params = {}
     width, height = _device_dims(device)
     if width <= 0 or height <= 0:
         return '', _size_error(request, device)
@@ -283,9 +311,27 @@ async def _validate_task(request, user, device, plugin_name, route_path, params)
     route = next((r for r in routes if r['path'] == route_path), None)
     if route is None or route['kind'] != 'view' or not route['sizes']:
         return '', error_response(t_req(request, 'account.dev_task_bad_route'), 400)
-    size = _route_size_key(route, width, height)
-    if not size:
+    fits = dict(_route_fits(route, width, height))
+    if not fits:
         return '', _size_error(request, device)
+    chosen = str(size or '').strip()
+    if chosen:
+        if chosen not in fits:
+            return '', error_response(t_req(request, 'account.dev_task_bad_route'), 400)
+    elif len(fits) == 1:
+        # 旧客户端不传 size：只有唯一候选时才允许沿用，多候选必须明确选一个
+        chosen = next(iter(fits))
+    else:
+        return '', error_response(t_req(request, 'account.dev_task_pick_view'), 400)
+    base = fits[chosen]
+    try:
+        rotate = _rotate_for_fit((params or {}).get('rotate'), base)
+    except ParamError as exc:
+        return '', error_response(str(exc), 400)
+    if rotate:
+        params['rotate'] = rotate
+    else:
+        params.pop('rotate', None)
     if not check_user_route_access(group_id, route_path):
         return '', error_response(t_req(request, 'account.dev_task_no_perm'), 403)
     from modules.plugins.plugin_loader import get_view_args_schema
@@ -295,7 +341,7 @@ async def _validate_task(request, user, device, plugin_name, route_path, params)
         validate_view_args(schema, params or {}, RESERVED_QUERY_PARAMS)
     except ParamError as exc:
         return '', error_response(str(exc), 400)
-    return size, None
+    return chosen, None
 
 
 # ======================== 端点 ========================
@@ -401,8 +447,8 @@ async def claim_device(request: Request):
 async def my_device_options(request: Request):
     """渲染项表单的可选项：插件 → 视图路由 → 参数 schema，外加取值区间。
 
-    传 `device_id` 时按该设备上报的宽高过滤：只保留确实实现了这个尺寸的视图路由，
-    返回的 `sizes` 也只剩这一项——尺寸由设备决定，前端不再让用户手选。
+    传 `device_id` 时按该设备上报的宽高过滤：本尺寸与宽高对调的尺寸都保留，
+    每项尺寸带上 `fit_rotates`（0 = 直接落屏，90 = 渲染后转 90°），前端据此让用户选横竖。
     """
     device_id = (request.query_params.get('device_id') or '').strip()
     device = None
@@ -445,13 +491,16 @@ async def my_device_options(request: Request):
             if route['kind'] != 'view' or not route['sizes']:
                 continue
             if device is not None:
-                # 设备的像素尺寸不在这个视图里实现 → 不显示；命中的只回这一种尺寸。
-                # 按路由自己的尺寸键匹配，自定义尺寸插件不必和别的插件共用同一个键
-                matched = _route_size_key(route, width, height)
-                if not matched:
+                # 本尺寸与对调尺寸都算可用（渲染后转 90°）；命中的尺寸全部回给前端，
+                # 由用户在「渲染项」里选横还是竖，再决定要不要翻转 180°。
+                fits = _route_fits(route, width, height)
+                if not fits:
                     continue
-                matched_size = matched_size or matched
-                route = dict(route, sizes=[matched])
+                # 设备侧展示用的尺寸键优先取「不用转」的那个，取不到才退回对调尺寸
+                exact = next((s for s, r in fits if r == 0), '')
+                matched_size = matched_size or exact or fits[0][0]
+                route = dict(route, sizes=[s for s, _ in fits],
+                             fit_rotates={s: r for s, r in fits})
             if not has_plugin_access or not check_user_route_access(group_id, route['path']):
                 continue
             routes.append(route)
@@ -541,6 +590,9 @@ async def update_my_device(device_id: str, request: Request):
         fields['height'] = max(0, min(_int_field(body, 'height', 0), _MAX_DIMENSION))
     if 'enabled' in body:
         fields['enabled'] = 1 if _truthy(body.get('enabled')) else 0
+    # 设备级反色：整机输出统一反转，取图时由 _task_query 强制注入（覆盖插件默认值）
+    if 'invert' in body:
+        fields['invert'] = 1 if _truthy(body.get('invert')) else 0
     # 轮播切换方式：单图（只启用一项）时也允许写，存下来不影响取图，下次切回轮播还能沿用
     if 'carousel_mode' in body:
         mode = str(body.get('carousel_mode') or '').strip().lower()
@@ -652,9 +704,9 @@ async def create_my_device_task(device_id: str, request: Request):
     params = body.get('params')
     if not isinstance(params, dict):
         params = {}
-    # 尺寸由设备上报值决定，忽略请求体里的 size（旧页面 / 脚本传什么都不采信）；
-    # 键由路由匹配得到，自定义尺寸插件也能落到自己声明的那个键
-    size, invalid = await _validate_task(request, user, device, plugin_name, route_path, params)
+    # 尺寸由前端从「本尺寸 / 对调尺寸」里显式选一个，服务端只校验它确实能落到设备坐标系
+    size, invalid = await _validate_task(request, user, device, plugin_name, route_path,
+                                          params, str(body.get('size') or '').strip())
     if invalid is not None:
         return invalid
     existing = await asyncio.to_thread(store.list_device_tasks, device['id'])
@@ -698,8 +750,9 @@ async def update_my_device_task(task_id: str, request: Request):
     params = body.get('params')
     if not isinstance(params, dict):
         params = store.load_task_params(task)
-    # 尺寸始终跟随设备上报的宽高，旧渲染项也会在保存时被纠正
-    size, invalid = await _validate_task(request, user, device, plugin_name, route_path, params)
+    # 尺寸与方向都由前端显式给出，服务端重新校验并归一化 rotate（基础方向 + 翻转 180°）
+    size, invalid = await _validate_task(request, user, device, plugin_name, route_path,
+                                          params, str(body.get('size') or '').strip())
     if invalid is not None:
         return invalid
     fields = {

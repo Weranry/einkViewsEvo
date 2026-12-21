@@ -306,23 +306,25 @@ def _check_render_access(request, plugin_name, route_path, group_id, img_format=
 # ======================== 渲染项 ========================
 
 def _task_query(task_row, device_row):
-    """渲染项 → `resolve_view_params` 用的查询字典。
+    """渲染项 → `resolve_view_params` 用的查询字典 + 需要按用户组复核的显式参数。
 
     设备只 GET `next_url`、不带任何查询参数：参数一律由渲染项（后台配置）决定，
     否则同一台设备两次请求会拿到不同的图，预渲染缓存键也永远不稳定。
+
+    设备级反色属于设备输出设置而不是渲染项参数，故只进 query、不进显式参数列表：
+    用户组即便关了 invert 开关，也不该让整台已配置好的设备直接 403。
     """
     from modules.device.store import load_task_params
-    query = load_task_params(task_row)
+    params = load_task_params(task_row)
+    explicit = [k for k in GROUP_PARAM_KEYS if explicit_value(params, k) is not None]
+    query = dict(params)
     query['size'] = str(task_row.get('size') or '')
     fmt = str(device_row.get('format') or '')
     if fmt:
         query['format'] = fmt
-    return query
-
-
-def _explicit_group_params(query):
-    """渲染项里显式写了的 rotate / invert / cmode（要按用户组参数开关复核）"""
-    return [k for k in GROUP_PARAM_KEYS if explicit_value(query, k) is not None]
+    # 始终显式下发，覆盖插件默认值：用户在设备配置里关掉反色时不会被 DEFAULT_INVERT 翻回去
+    query['invert'] = 't' if device_row.get('invert') else 'f'
+    return query, explicit
 
 
 def _task_info(task_row, device_row):
@@ -732,12 +734,12 @@ async def device_image(request: Request):
     # 真正渲染的内容由渲染项决定，这里把路由交给请求日志中间件
     request.state.log_route = route_path
 
-    query = _task_query(task, device)
+    query, explicit_params = _task_query(task, device)
     from modules.prerender.params import resolve_view_params
     params = resolve_view_params(plugin_name, plugin_dir(plugin_name), size, query)
     img_format = params['fmt']
     _check_render_access(request, plugin_name, route_path, group_id, img_format,
-                         _explicit_group_params(query))
+                         explicit_params)
 
     # 设备刷新同样计入属主账号的计次额度：`/device/**` 绕过了全局限流中间件，这里按账号
     # 单独补一次消耗。放在权限校验之后、取图之前——预渲染缓存命中同样算一次刷新，

@@ -25,7 +25,8 @@ from modules.utils.timezone import utc_now_iso
 # `format` 不在其中：输出格式恒由「颜色降级值或设备上报的 palette」推导（见 `_derived_format`），
 # 不接受外部直写。`palette` 是设备上报值，`palette_override` 才是用户可改的降级选项。
 _DEVICE_UPDATABLE = {
-    'name', 'model', 'width', 'height', 'palette', 'palette_override', 'firmware', 'enabled',
+    'name', 'model', 'width', 'height', 'palette', 'palette_override', 'invert',
+    'firmware', 'enabled',
     'timezone', 'schedule_type', 'interval_seconds', 'daily_times', 'cron_expr',
     'next_run_at', 'last_seen_at', 'last_status', 'last_error', 'last_ip', 'token_hash',
     'account_id', 'carousel_index', 'carousel_mode', 'battery_mv', 'rssi', 'wake_ms',

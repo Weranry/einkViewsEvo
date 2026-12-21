@@ -445,6 +445,8 @@ MIGRATIONS = [
                'idx_email_codes_account',
                'CREATE INDEX IF NOT EXISTS idx_email_codes_account'
                ' ON email_verification_codes(account_id, purpose, id)'),
+    _add_column(66, 'devices.invert', 'devices', 'invert',
+                'ALTER TABLE devices ADD COLUMN invert INTEGER NOT NULL DEFAULT 0'),
 ]
 
 LATEST_VERSION = max(item[0] for item in MIGRATIONS)

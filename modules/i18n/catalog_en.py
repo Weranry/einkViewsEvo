@@ -1730,6 +1730,9 @@ CATALOG = {
     'account.dev_grade_weak': 'Weak',
     'account.dev_grade_poor': 'Poor',
     'account.dev_enabled': 'Enable this device',
+    'account.dev_invert': 'Invert',
+    'account.dev_task_flip': 'Flip 180°',
+    'account.dev_task_pick_view': 'Choose a portrait or landscape view size',
     # 调色板由设备上报决定，用户只在需要更小图传体积时降级；格式恒为 array，不展示
     'account.dev_palette_auto': 'Auto ({name})',
     'account.dev_palette_downgrade': 'Color',

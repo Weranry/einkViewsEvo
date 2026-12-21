@@ -498,12 +498,29 @@ function dvTaskHtml(t,idx,state){
     pluginOpts='<option value="'+esc(t.plugin_name)+'" selected>'+
       esc(t.plugin_name+' · '+T('account.dev_task_no_route','该尺寸无可用路由'))+'</option>'+pluginOpts;
   }
+  /* 路由选项按「路由 × 可用尺寸」展开：设备 W×H 同时接受 W×H 与 H×W 的视图，
+     后者由服务端渲染后转 90°；多尺寸时才把尺寸拼进标签，单尺寸保持原样不加噪音 */
+  var routed=false;
   var routeOpts=routes.map(function(r){
-    return '<option value="'+esc(r.path)+'"'+(r.path===t.route_path?' selected':'')+'>'+esc(r.name||r.path)+'</option>';
+    var sizes=(r.sizes&&r.sizes.length)?r.sizes:[''];
+    return sizes.map(function(sz){
+      var val=r.path+(sz?'|'+sz:'');
+      var label=(r.name||r.path)+(sizes.length>1&&sz?' · '+sz:'');
+      /* 同一路由可能有两个尺寸：当前尺寸优先；没有尺寸时只选中第一个，避免多选 */
+      var sel=false;
+      if(r.path===t.route_path&&(!sz||!t.size||sz===t.size)&&!routed){sel=true;routed=true}
+      return '<option value="'+esc(val)+'"'+(sel?' selected':'')+'>'+esc(label)+'</option>';
+    }).join('');
   }).join('');
   if(t.route_path&&!route){
     routeOpts='<option value="'+esc(t.route_path)+'" selected>'+
       esc(t.route_path+' · '+T('account.dev_task_size_mismatch','尺寸不符，请重选'))+'</option>'+routeOpts;
+  }
+  /* 翻转状态由「基础方向 + rotate」反推：0°/90° 是基础方向，h/c 是各自再翻 180° */
+  var flipped=false;
+  if(route&&t.size&&route.fit_rotates&&route.fit_rotates[t.size]!==undefined){
+    var curRot=(t.params&&t.params.rotate)||'';
+    flipped=route.fit_rotates[t.size]===0?curRot==='h':curRot==='c';
   }
   /* 单图模式用「显示」单选锁定唯一一条；轮播模式用「启用」勾选 + 上下移决定顺序 */
   var h='<div class="dev-task" data-idx="'+idx+'"><div class="dev-task-hd">'+
@@ -521,6 +538,10 @@ function dvTaskHtml(t,idx,state){
       '<option value="">'+esc(T('account.dev_task_plugin','插件'))+'</option>'+pluginOpts+'</select></label>'+
     '<label>'+esc(T('account.dev_task_route','路由'))+'<select class="input" data-dvf="route">'+
       '<option value="">'+esc(T('account.dev_task_route','路由'))+'</option>'+routeOpts+'</select></label></div>';
+  if(route&&t.size){
+    h+='<label class="dev-sw"><input type="checkbox" data-dvf="flip"'+(flipped?' checked':'')+'>'+
+      '<span class="dev-sw-track"></span>'+esc(T('account.dev_task_flip','翻转 180°'))+'</label>';
+  }
   var keys=Object.keys(schema);
   if(keys.length){
     h+='<div class="dev-params">'+keys.map(function(k){
@@ -539,8 +560,10 @@ function dvTaskHtml(t,idx,state){
 function dvReadRow(state,idx,row){
   var t=state.tasks[idx];if(!t||!row)return;
   function val(key){var el=row.querySelector('[data-dvf="'+key+'"]');return el?String(el.value||'').trim():''}
-  t.plugin_name=val('plugin');t.route_path=val('route');t.name=val('name');
-  t.size=state.sizeKey||t.size||''; /* 尺寸不由表单决定，跟随设备上报值 */
+  /* 路由选项的值是「路径|尺寸」：同一路由目录可能同时实现 W×H 与 H×W 两个视图 */
+  var routeVal=val('route').split('|');
+  t.plugin_name=val('plugin');t.route_path=routeVal[0]||'';t.name=val('name');
+  t.size=routeVal[1]||t.size||state.sizeKey||'';
   /* 单图模式没有启用勾选框：缺元素时保持原值，不能当成「取消启用」写回去 */
   var en=row.querySelector('[data-dvf="enabled"]');
   if(en)t.enabled=!!en.checked;
@@ -555,6 +578,18 @@ function dvReadRow(state,idx,row){
       var n=spec.type==='int'?parseInt(raw,10):parseFloat(raw);
       if(!isNaN(n))params[key]=n;
     }else params[key]=raw;
+  }
+  /* 翻转开关只是「在基础方向上再转 180°」：0°→h，90°→c；关掉则回到 0°/90°。
+     没有翻转控件（旧数据 / 路由未选中）时保留原来的 rotate，不擅自清掉。 */
+  var rs=(plugin&&plugin.routes)||[],route=null;
+  for(var j=0;j<rs.length;j++)if(rs[j].path===t.route_path){route=rs[j];break}
+  var flipEl=row.querySelector('[data-dvf="flip"]');
+  if(route&&t.size&&flipEl){
+    var base=(route.fit_rotates&&route.fit_rotates[t.size])||0;
+    var rot=base===0?(flipEl.checked?'h':''):(flipEl.checked?'c':'cc');
+    if(rot)params.rotate=rot;
+  }else if(t.params&&t.params.rotate){
+    params.rotate=t.params.rotate;
   }
   t.params=params;
 }
@@ -589,8 +624,8 @@ function dvSaveTasks(deviceId,state){
     });
   });
   state.tasks.forEach(function(t){
-    /* 尺寸由服务端按设备上报值推导，这里不再随请求体发送 */
-    var body={plugin_name:t.plugin_name,route_path:t.route_path,
+    /* 尺寸是用户在「路由 × 尺寸」里选的那个；服务端会复核并对 rotate 做归一化 */
+    var body={plugin_name:t.plugin_name,route_path:t.route_path,size:t.size||'',
               params:t.params||{},name:t.name||'',enabled:!!t.enabled};
     if(t.id){
       jobs.push(function(){
@@ -636,9 +671,12 @@ function dvSave(box,state,d,btn){
     state.tasks.forEach(function(x,idx){x.enabled=(idx===state.pin)});
   }
   var paletteEl=box.querySelector('#dv-palette');
+  var invertEl=box.querySelector('#dv-invert');
   var body={
     name:String(box.querySelector('#dv-name').value||'').trim(),
     enabled:box.querySelector('#dv-enabled').checked,
+    /* 设备级反色：整机所有渲染项统一生效，取图时服务端强制注入 */
+    invert:invertEl?!!invertEl.checked:false,
     /* 空串 = 跟随设备上报；非空 = 用户主动降级。输出格式恒由服务端推导 */
     palette_override:paletteEl?String(paletteEl.value||''):'',
     timezone:String(box.querySelector('#dv-tz').value||'').trim(),
@@ -794,6 +832,8 @@ function openDeviceModal(id){
         '<div class="sub dv-gap">'+esc(T('account.dev_palette_downgrade','颜色'))+'</div>'+
         /* 色板包一层块级容器：否则切换器是行内盒，会和下面的启用开关挤在同一行 */
         '<div>'+dvPaletteHtml(limits,d)+'</div>'+
+        '<label class="dev-sw"><input type="checkbox" id="dv-invert"'+(d.invert?' checked':'')+'>'+
+          '<span class="dev-sw-track"></span>'+esc(T('account.dev_invert','反色'))+'</label>'+
         '<label class="dev-sw"><input type="checkbox" id="dv-enabled"'+(d.enabled?' checked':'')+'>'+
           '<span class="dev-sw-track"></span>'+esc(T('account.dev_enabled','启用该设备'))+'</label>'+
         '<div class="panel dv-gap"><div class="idline">'+info.map(function(x){

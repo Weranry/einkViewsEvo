@@ -341,6 +341,7 @@ def init_db():
             palette TEXT NOT NULL DEFAULT 'bw',
             palette_override TEXT NOT NULL DEFAULT '',
             format TEXT NOT NULL DEFAULT 'array',
+            invert INTEGER NOT NULL DEFAULT 0,
             firmware TEXT NOT NULL DEFAULT '',
             enabled INTEGER NOT NULL DEFAULT 1,
             timezone TEXT NOT NULL DEFAULT '',

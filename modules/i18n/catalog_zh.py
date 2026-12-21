@@ -1560,6 +1560,9 @@ CATALOG = {
     'account.dev_grade_weak': '弱',
     'account.dev_grade_poor': '差',
     'account.dev_enabled': '启用该设备',
+    'account.dev_invert': '反色',
+    'account.dev_task_flip': '翻转 180°',
+    'account.dev_task_pick_view': '请选择横竖视图尺寸',
     # 调色板由设备上报决定，用户只在需要更小图传体积时降级；格式恒为 array，不展示
     'account.dev_palette_auto': '自动（{name}）',
     'account.dev_palette_downgrade': '颜色',
