@@ -1,14 +1,29 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "python3 -B -m modules.register.explore_static --live || python -B -m modules.register.explore_static --live || echo 'explore_static: WARNING skipped, keeping the committed public/pages/explore.html'",
+  "buildCommand": "python3 -B -m modules.docs.builder --live --out public/docs || python -B -m modules.docs.builder --live --out public/docs || echo 'docs_site: WARNING skipped, keeping the committed placeholder public/docs/index.html'",
   "rewrites": [
     {
       "source": "/",
       "destination": "/pages/index.html"
     },
     {
+      "source": "/docs",
+      "destination": "/docs/index.html"
+    },
+    {
+      "source": "/docs/",
+      "destination": "/docs/index.html"
+    },
+    {
+      "source": "/docs/plugins/:name",
+      "destination": "/docs/plugins/:name.html"
+    }
+  ],
+  "redirects": [
+    {
       "source": "/explore",
-      "destination": "/pages/explore.html"
+      "destination": "/docs",
+      "permanent": true
     }
   ]
 }

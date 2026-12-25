@@ -33,8 +33,9 @@ public_dir = os.path.join(project_root, 'public')
 # /device 不在这里：设备请求单独以 plugin_name='device' 记入请求日志，方便在面板里看到
 # 「设备什么时候来取过图 / 报过遥测」。它不参与账号用量与手机插件统计（那两处只认真实插件），
 # 因此不会把设备心跳算进某个同名插件；在线状态仍以 devices.last_seen_at / last_status 为准。
-_LOG_SKIP_PREFIXES = ('/public', '/favicon.ico', '/admin', '/login', '/register',
-                      '/reset-password', '/explore', '/healthz', '/metrics')
+_LOG_SKIP_PREFIXES = ('/public', '/favicon.ico', '/admin', '/account', '/login', '/register',
+                      '/reset-password', '/explore', '/flash', '/api/firmware',
+                      '/healthz', '/metrics')
 _LOCAL_MODES = ('dev', 'prod')
 
 # 请求体上限的放行名单（见 BodyLimitMiddleware）：探针、指标出口与静态资源都没有 body，
@@ -47,7 +48,7 @@ _BODY_LIMIT_SKIP_PATHS = ('/admin/api/backup/restore', '/admin/api/plugins/insta
 
 # 框架版本：/healthz 的返回值、FastAPI app.version 与插件清单的 min_framework_version
 # 判定共用这一份来源，避免三处各写一个字面量。
-FRAMEWORK_VERSION = '1.0.43'
+FRAMEWORK_VERSION = '1.0.60'
 
 # 未完成初始化时插件路由的拒绝文案（与首页提示同一件事，见 setup_gate_middleware）
 _SETUP_MESSAGE = '系统尚未完成初始化：请先在 /login 用初始账号 admin / admin123 登录并立即修改密码'
@@ -59,10 +60,10 @@ _SETUP_MESSAGE = '系统尚未完成初始化：请先在 /login 用初始账号
 # 里），故单独列出。
 _ADMIN_CSP = (
     "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-    "script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; "
+    "script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self' data:; "
     "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 )
-_CSP_PATH_PREFIXES = ('/admin', '/login', '/register', '/reset-password', '/explore')
+_CSP_PATH_PREFIXES = ('/admin', '/account', '/login', '/register', '/reset-password', '/docs', '/flash')
 
 # 请求 ID 的字符白名单：它会被原样写回响应头，直接信任请求头等于让调用方能注入响应头内容
 _REQUEST_ID_RE = re.compile(r'[^0-9A-Za-z._-]')
@@ -170,7 +171,7 @@ def _load_persisted_states(app):
     apply_overrides()
 
 
-def _check_admin_api_access(request):
+async def _check_admin_api_access(request):
     """管理接口授权检查。返回 JSONResponse 表示拒绝，None 表示放行。
 
     管理面板只认 Session Cookie（登录态）产生的 request.state.user，不认 evkey：
@@ -193,7 +194,9 @@ def _check_admin_api_access(request):
     if not is_admin_user(user):
         return error_response(t_req(request, 'msg.admin_required'), 403)
     from modules.admin.tab_access import can_access_path
-    allowed = allowed_admin_tabs(get_group(user.get('group_id')))
+    # 组信息是同步 SQLite 查询（单连接 + 全局锁），必须下放线程：
+    # 这段代码在事件循环里的鉴权中间件上跑，直接查库会被写锁拖住所有并发请求。
+    allowed = allowed_admin_tabs(await asyncio.to_thread(get_group, user.get('group_id')))
     if not can_access_path(allowed, path):
         return error_response(t_req(request, 'msg.no_tab_permission'), 403)
     return None
@@ -221,7 +224,9 @@ async def _lifespan(app):
 
 
 def create_app(mode='vercel'):
-    app = FastAPI(title='eInkViews', version=FRAMEWORK_VERSION, lifespan=_lifespan)
+    # /docs 已让给站点文档站（modules.docs）；FastAPI 自带的 Swagger UI 不再挂载
+    app = FastAPI(title='eInkViews', version=FRAMEWORK_VERSION, lifespan=_lifespan,
+                  docs_url=None, redoc_url=None)
     app.state.mode = mode
     # 按账号缓存、按访问顺序淘汰（见 get_render_semaphore）：用 OrderedDict 而不是普通 dict，
     # 否则删除账号 / 账号反复切换后条目只增不减，是长期运行的隐性内存增长
@@ -350,7 +355,7 @@ def create_app(mode='vercel'):
     async def auth_middleware(request: Request, call_next):
         try:
             await check_auth(request)
-            denied = _check_admin_api_access(request)
+            denied = await _check_admin_api_access(request)
         except AuthError as exc:
             # 中间件位于 ExceptionMiddleware 外层，异常处理器捕获不到，这里直接返回统一错误体
             return await auth_error_handler(request, exc)
@@ -403,14 +408,19 @@ def create_app(mode='vercel'):
 
             try:
                 parts = path.strip('/').split('/')
-                plugin_name = parts[0] if parts else None
+                # 内容策略路由（/<用户名>/<策略编号>）的首段是用户名不是插件名：路由里把
+                # request.state.log_plugin 写成 'policy'，这里优先认它，否则首段查不到插件
+                # 就被当成噪音提前丢掉，策略请求在日志与用量里都看不见
+                plugin_name = (getattr(request.state, 'log_plugin', '')
+                               or (parts[0] if parts else None))
                 is_device = path == '/device' or path.startswith('/device/')
 
-                # 设备面单独记成 'device'；其余只记录真实插件的请求：/、/openapi.json、
-                # /@vite/client、/user 这类首段不是已加载插件的流量记进来只是噪音
+                # 设备面单独记成 'device'；其余只记录真实插件的请求（'policy' 视同真实内容插件）：
+                # /、/openapi.json、/@vite/client、/user 这类首段不是已加载插件的流量记进来只是噪音
                 if is_device:
                     plugin_name = 'device'
-                elif plugin_name not in getattr(request.app.state, 'plugin_states', {}):
+                elif (plugin_name not in getattr(request.app.state, 'plugin_states', {})
+                      and plugin_name != 'policy'):
                     return response
 
                 # 这一列存的是「响应信息」（日志页表头也是这个叫法），4xx 也留：
@@ -455,9 +465,10 @@ def create_app(mode='vercel'):
                 )
 
                 # 账号维度用量：内存里按天累计，由后台刷盘线程落库到 account_stats。
-                # 只统计真实插件的请求，口径与 plugin_stats 保持一致；error_count 与
+                # 只统计真实插件与内容策略的请求，口径与 plugin_stats 保持一致；error_count 与
                 # request_logs 同口径，只认 5xx，4xx 不算错误。
-                if account_id is not None and plugin_name in getattr(request.app.state, 'plugin_states', {}):
+                if account_id is not None and (plugin_name in getattr(request.app.state, 'plugin_states', {})
+                                               or plugin_name == 'policy'):
                     usage = request.app.state.account_usage
                     key = (now_in_timezone().date().isoformat(), account_id, plugin_name)
                     entry = usage.get(key)
@@ -494,13 +505,21 @@ def create_app(mode='vercel'):
 
         from modules.admin_routes import router as admin_router
         from modules.register.auth_pages_routes import router as auth_pages_router
-        from modules.register.explore_routes import router as explore_router
+        from modules.account_pages import router as account_pages_router
+        from modules.docs.routes import router as docs_router
         app.include_router(admin_router)
+        # 个人中心（/account）与登录 / 注册 / 找回密码同属站点根下的页面入口，
+        # 同样挂在插件之前：真有个叫 account 的插件时，页面入口优先命中。
+        app.include_router(account_pages_router)
         # 登录 / 注册 / 找回密码挂在站点根下，注册顺序在插件路由之前（见 register_plugins）：
         # 真有个叫 login 的插件时，页面入口仍然优先命中，不会被插件抢走。
-        # /explore（访客导航页）同理，同样必须在 register_plugins 之前挂上。
+        # /docs（文档站，同时 /explore 301 到它）同理，同样必须在 register_plugins 之前挂上。
         app.include_router(auth_pages_router)
-        app.include_router(explore_router)
+        app.include_router(docs_router)
+        # 固件刷写页（/flash）与固件仓库代理（/api/firmware/*）：只在有状态版（本地 dev / prod）
+        # 挂载；Vercel 无状态版没有这组路由。挂载在插件之前，避免被同名插件抢走路径。
+        from modules.firmware.routes import router as firmware_router
+        app.include_router(firmware_router)
         app.include_router(health_router)
         # 设备面（ESP32 / ESP8266 墨水屏）：自带 X-Device-Token 鉴权，在 AUTH_WHITELIST
         # 里整体放行，因此每条路由内部自行复核令牌与用户组权限（见 modules/device/routes.py）。
@@ -609,6 +628,13 @@ def create_app(mode='vercel'):
     register_error_handlers(app)
     app.include_router(random_router)
     app.include_router(template_router)
+    # 内容策略聚合路由（/<用户名>/<策略编号>）：依赖 DB，只在有状态版（本地 dev / prod）挂载；
+    # 必须放在最后 —— 前面已注册的 /admin、/device、插件视图等路径优先匹配，
+    # 只有两段式且前面都没命中的 GET 才会落到这里按策略表精确解析。
+    from modules.database.core import is_db_available
+    if is_db_available():
+        from modules.register.policy_routes import router as policy_router
+        app.include_router(policy_router)
 
     return app, plugin_result
 

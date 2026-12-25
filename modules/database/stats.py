@@ -1,5 +1,24 @@
 from modules.database.core import _exec, _get_conn, _db_lock
 
+
+def prune_account_stats(days):
+    """回收超过保留天数的账号用量统计（按 date 字符串比较）
+
+    这张表按「账号×插件×天」累积，只增不减；不设保留期时，长期运行会让
+    备份体积与 integrity_check 时间持续上涨。days <= 0 表示不清理。
+    """
+    try:
+        days = int(days)
+    except (TypeError, ValueError):
+        return 0
+    if days <= 0:
+        return 0
+    import datetime
+    cutoff = (datetime.datetime.now(datetime.timezone.utc)
+              - datetime.timedelta(days=days)).strftime('%Y-%m-%d')
+    return _exec('DELETE FROM account_stats WHERE date < ?', (cutoff,), commit=True, rowcount=True) or 0
+
+
 # ---- Server Info ----
 
 def get_server_info(key):

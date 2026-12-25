@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>mmc_calendar · 文档 · eInkViews</title>
+<style>
+
+/* ============================================================
+   Geist 设计令牌（唯一来源：面板、用户控制台、登录/注册/找回密码/首次改密页共用）
+   ------------------------------------------------------------
+   --ds-* 色阶/阴影/焦点环/动效全部取自 Vercel Geist 官方文档页面加载的 CSS bundle
+   （vercel.com/geist/*）。浅色在 :root，深色在 .dark —— .dark 挂在 <html> 上，
+   由 <script>(function(){try{var t=localStorage.getItem('ink_theme');if(t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches))document.documentElement.className+=' dark'}catch(e){}})();</script> 在任何绘制之前定妥，因此不会闪一下白底再变黑。
+
+   .dark 与 :root 的特异性相同（都是 0,1,0），靠**源序在后**取胜，所以 .dark 必须写在 :root 之后。
+
+   下半段是**语义别名**（--bg/--fg/--line/...）：组件层只认这些名字，改主题时只动上面的原始令牌。
+   别名一律写成 var(--ds-*) 的引用而不是字面量 —— 自定义属性在使用时才求值，.dark 覆盖原始令牌后
+   别名自动跟着变，不必在 .dark 里再抄一遍。
+   ============================================================ */
+/* ---------- 全站守则：不出现滚动条 ----------
+   能滚，但不画条。顺带一个好处：锁 body 滚动时不会因为滚动条消失而让背景横向跳。 */
+*,
+*::before,
+*::after {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+:root{
+  /* ---------- 背景（Background 1 = 默认背景，Background 2 = 次级背景） ---------- */
+  --ds-background-100:#fff;
+  --ds-background-200:#fafafa;
+
+  /* ---------- 灰阶 gray 100–1000 ---------- */
+  --ds-gray-100:#f2f2f2;--ds-gray-200:#ebebeb;--ds-gray-300:#e6e6e6;--ds-gray-400:#eaeaea;
+  --ds-gray-500:#c9c9c9;--ds-gray-600:#a8a8a8;--ds-gray-700:#8f8f8f;--ds-gray-800:#7d7d7d;
+  --ds-gray-900:#4d4d4d;--ds-gray-1000:#171717;
+
+  /* ---------- 灰阶 alpha（黑透明）：边框与 hover 底一律用它，深色下自动换成白透明 ---------- */
+  --ds-gray-alpha-100:#0000000d;--ds-gray-alpha-200:#00000015;--ds-gray-alpha-300:#0000001a;
+  --ds-gray-alpha-400:#00000014;--ds-gray-alpha-500:#00000036;--ds-gray-alpha-600:#0000003d;
+  --ds-gray-alpha-700:#00000070;--ds-gray-alpha-800:#00000082;--ds-gray-alpha-900:#000000b3;
+  --ds-gray-alpha-1000:#000000e8;
+
+  /* ---------- 强调色 Blue（Vercel 蓝） ---------- */
+  --ds-blue-100:#f0f7ff;--ds-blue-200:#eaf4ff;--ds-blue-300:#e0efff;--ds-blue-400:#cce7ff;
+  --ds-blue-500:#97ccff;--ds-blue-600:#51aeff;--ds-blue-700:#0070f7;--ds-blue-800:#005edc;
+  --ds-blue-900:#0064e2;--ds-blue-1000:#002453;
+
+  /* ---------- 状态色：红 / 琥珀 / 绿 / 青 / 紫 / 粉 ---------- */
+  --ds-red-100:#ffeef0;--ds-red-200:#ffe9ea;--ds-red-300:#ffe4e5;--ds-red-400:#ffd8d7;
+  --ds-red-500:#ffb5b6;--ds-red-600:#ff6a6e;--ds-red-700:#fc0035;--ds-red-800:#e70022;
+  --ds-red-900:#d60020;--ds-red-1000:#46000c;
+
+  --ds-amber-100:#fff6e1;--ds-amber-200:#fff4d4;--ds-amber-300:#fff1c8;--ds-amber-400:#ffdd84;
+  --ds-amber-500:#ffc85e;--ds-amber-600:#fa0;--ds-amber-700:#ffb200;--ds-amber-800:#f90;
+  --ds-amber-900:#a64f00;--ds-amber-1000:#541c00;
+
+  --ds-green-100:#ecfdec;--ds-green-200:#e5fce7;--ds-green-300:#d3fad1;--ds-green-400:#b9f5bc;
+  --ds-green-500:#82eb8d;--ds-green-600:#4ce15e;--ds-green-700:#28a948;--ds-green-800:#279141;
+  --ds-green-900:#107d32;--ds-green-1000:#00370d;
+
+  --ds-teal-600:#00e2c4;--ds-teal-700:#00a694;
+  --ds-purple-600:#c77dff;--ds-purple-700:#9f00f4;
+  --ds-pink-600:#f97ea7;--ds-pink-700:#f22782;
+
+  /* ---------- 阴影（官方六级 + 语义组合） ---------- */
+  --ds-shadow-2xs:0px 1px 1px #0000000a;
+  --ds-shadow-xs:0px 1px 2px #0000000a;
+  --ds-shadow-small:0px 2px 2px #0000000a;
+  --ds-shadow-medium:0px 2px 2px #0000000a,0px 8px 8px -8px #0000000a;
+  --ds-shadow-large:0px 2px 2px #0000000a,0px 8px 16px -4px #0000000a;
+  --ds-shadow-xl:0px 1px 1px #00000005,0px 4px 8px -4px #0000000a,0px 16px 24px -8px #0000000f;
+  --ds-shadow-2xl:0px 1px 1px #00000005,0px 8px 16px -4px #0000000a,0px 24px 32px -8px #0000000f;
+
+  /* ---------- 圆角 / 尺寸 / 间距 ---------- */
+  --geist-radius:6px;
+  --geist-radius-surface:12px;
+  --geist-radius-fullscreen:16px;
+  /* 间距刻度（8px 主节奏 + 4px 子网格，全站唯一口径）：
+     所有 margin / padding / gap 只取 4 / 8 / 16 / 24 / 32 / 40 / 48 / 64 这一档，
+     4px 仅用于组件内部微间距（图标↔文字、圆点↔标签），块级留白一律 ≥ 8px。
+     不再出现 6 / 10 / 14 / 18 / 20 / 26 这类看着差不多、堆起来就乱的中间值 */
+  --geist-space:4px;--geist-space-2x:8px;--geist-space-4x:16px;
+  --geist-space-6x:24px;--geist-space-8x:32px;--geist-space-10x:40px;
+  --geist-space-12x:48px;--geist-space-16x:64px;
+  --geist-size-small:32px;--geist-size-medium:36px;--geist-size-large:40px;
+  /* 字号阶梯（相邻档位至少差 2px，层级一眼分得开）：
+     11 微标 / 12 说明 / 14 正文 / 16 卡片标题 / 20 次级大数 / 24 页面标题 / 32 KPI 主数值 / 48 健康度评分 */
+  --fs-micro:11px;--fs-sm:12px;--fs-base:14px;--fs-lg:16px;
+  --fs-xl:20px;--fs-title:24px;--fs-2xl:32px;--fs-hero:48px;
+
+  /* ---------- 焦点环 / 动效 / 层级 ---------- */
+  --ds-focus-color:var(--ds-blue-900);
+  --ds-focus-ring:0 0 0 2px var(--ds-background-100),0 0 0 4px var(--ds-focus-color);
+  --ds-motion-swift:cubic-bezier(.175,.885,.32,1.1);
+  --motion-fast:.15s var(--ds-motion-swift);
+  --motion-pop:.2s var(--ds-motion-swift);
+  --ds-z-drawer:200;--ds-z-modal:300;--ds-z-menu:2001;--ds-z-toast:5000;--ds-z-tooltip:99999;
+
+  /* ============ 语义别名（组件层只认这些） ============ */
+  --sans:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"Segoe UI Mono",Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;
+
+  --bg:var(--ds-background-200);        /* 页面底色 */
+  --fg:var(--ds-gray-1000);             /* 主文字 */
+  --fg2:var(--ds-gray-900);             /* 次级文字 */
+  --fg3:var(--ds-gray-700);             /* 三级文字 / 图标 */
+  --faint:var(--ds-gray-600);
+  --line:var(--ds-gray-alpha-400);      /* 分隔线 / 控件描边 */
+  --line-soft:var(--ds-gray-alpha-100); /* 表格行间细分隔 */
+  --soft:var(--ds-gray-alpha-100);      /* hover 底 */
+  --soft-2:var(--ds-gray-alpha-200);    /* 选中底（Geist 侧栏激活态就是这一档） */
+  --track:var(--ds-gray-400);
+
+  --blue:var(--ds-blue-700);--blue-deep:var(--ds-blue-800);--blue-soft:var(--ds-blue-300);
+  --red:var(--ds-red-700);--red-deep:var(--ds-red-800);
+  --green:var(--ds-green-700);
+  --orange:var(--ds-amber-700);--orange-deep:var(--ds-amber-900);--orange-soft:var(--ds-amber-100);
+  --violet:var(--ds-purple-700);
+
+  --ring:0 0 0 1px var(--line);
+  /* 遮罩层：浅色下压暗页面、深色下页面本来就是黑的，得压得更狠一点才看得出「页面被盖住」 */
+  --scrim:rgba(23,23,23,.45);
+  /* 顶栏底色（半透明 + 高斯模糊，滚动时内容从底下透出来）：与页面底色同系，带一点点透明度 */
+  --topbar:rgba(250,250,250,.85);
+  --card-shadow:0 0 0 1px var(--line),var(--ds-shadow-2xs);
+  --sh-1:0 0 0 1px var(--line),var(--ds-shadow-2xs);
+  --sh-2:0 0 0 1px var(--line),0 1px 1px #00000005,0 4px 8px -4px #0000000a,0 16px 24px -8px #0000000f;
+  --sh-modal:0 0 0 1px var(--line),0 1px 1px #00000005,0 8px 16px -4px #0000000a,0 24px 32px -8px #0000000f;
+  --r-sm:var(--geist-radius);--r-md:var(--geist-radius-surface);--r-lg:var(--geist-radius-fullscreen);
+}
+/* ---------- 深色：只覆盖原始令牌，别名自动跟着翻 ---------- */
+.dark{
+  --ds-background-100:#000;
+  --ds-background-200:#000;
+
+  --ds-gray-100:#1a1a1a;--ds-gray-200:#1f1f1f;--ds-gray-300:#292929;--ds-gray-400:#2e2e2e;
+  --ds-gray-500:#454545;--ds-gray-600:#878787;--ds-gray-700:#8f8f8f;--ds-gray-800:#7d7d7d;
+  --ds-gray-900:#a0a0a0;--ds-gray-1000:#ededed;
+
+  --ds-gray-alpha-100:#ffffff0f;--ds-gray-alpha-200:#ffffff17;--ds-gray-alpha-300:#ffffff1a;
+  --ds-gray-alpha-400:#ffffff14;--ds-gray-alpha-500:#ffffff36;--ds-gray-alpha-600:#ffffff3d;
+  --ds-gray-alpha-700:#ffffff70;--ds-gray-alpha-800:#ffffff82;--ds-gray-alpha-900:#ffffffb3;
+  --ds-gray-alpha-1000:#ffffffeb;
+
+  --ds-blue-100:#06193a;--ds-blue-200:#022248;--ds-blue-300:#002f62;--ds-blue-400:#003771;
+  --ds-blue-500:#004287;--ds-blue-600:#0090ff;--ds-blue-700:#0071f6;--ds-blue-800:#005fd8;
+  --ds-blue-900:#50a8ff;--ds-blue-1000:#ebf6ff;
+
+  --ds-red-100:#460008;--ds-red-600:#ff3a41;--ds-red-700:#f13242;--ds-red-800:#e2162a;
+  --ds-red-900:#ff5e63;--ds-red-1000:#ffd5d8;
+
+  --ds-amber-100:#291800;--ds-amber-600:#e99c00;--ds-amber-700:#ffb200;--ds-amber-800:#f90;
+  --ds-amber-900:#f90;--ds-amber-1000:#fff3d9;
+
+  --ds-green-100:#00330a;--ds-green-600:#4ce15e;--ds-green-700:#00ab3e;--ds-green-800:#009335;
+  --ds-green-900:#00ca52;--ds-green-1000:#ddffd8;
+
+  --ds-teal-600:#00e2c4;--ds-teal-700:#00a794;
+  --ds-purple-600:#c77dff;--ds-purple-700:#9440d5;
+  --ds-pink-600:#b90056;--ds-pink-700:#f12b82;
+
+  --ds-focus-color:var(--ds-blue-900);  /* 深色 blue-900 = #50a8ff */
+  --ds-focus-ring:0 0 0 2px var(--ds-background-100),0 0 0 4px var(--ds-focus-color);
+  --scrim:rgba(0,0,0,.7);
+  --topbar:rgba(0,0,0,.72);
+}
+
+/* ============ 共享 UI：浮层通知 / 弹窗 / 按钮态 ============ */
+/* 滚动条统一隐藏：滚动本身照常可用（滚轮 / 触控板 / 键盘 / 触摸都不受影响），只是不画那根条。
+   面板里存在多处内部滚动区（侧栏、弹窗、卡片背面），滚动条时有时无会让内容区宽度来回跳，
+   同一次会话里也会出现两种粗细的条，故收口到这一处、所有页面口径一致。 */
+*{scrollbar-width:none;-ms-overflow-style:none}
+*::-webkit-scrollbar{width:0;height:0;display:none}
+.toasts{position:fixed;top:16px;right:16px;z-index:500;display:flex;flex-direction:column;gap:8px;width:340px;max-width:calc(100vw - 32px);pointer-events:none}
+.toast{display:flex;align-items:flex-start;gap:8px;padding:16px;border-radius:12px;background:var(--ds-background-100);color:var(--fg,#171717);font-size:14px;line-height:1.5;box-shadow:var(--sh-2,0 0 0 1px rgba(0,0,0,.08),0 4px 8px rgba(0,0,0,.06));pointer-events:auto;animation:toastIn .22s cubic-bezier(.2,.8,.3,1)}
+.toast.out{animation:toastOut .16s ease forwards}
+@keyframes toastIn{from{opacity:0;transform:translateX(14px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes toastOut{to{opacity:0;transform:translateX(14px) scale(.98)}}
+.toast .ic{width:18px;height:18px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:#fff;margin-top:1px}
+/* success 走 link 蓝、info 走中性灰：两者都取蓝的话「成功」与「提示」在视觉上分不开 */
+.toast.success .ic{background:var(--blue,#0070f3)}
+.toast.error .ic{background:var(--red,#ee0000)}
+.toast.info .ic{background:var(--fg3,#8f8f8f)}
+.toast.warn .ic{background:var(--orange-deep,#ab570a)}
+.toast .tx{flex:1;min-width:0;word-break:break-word}
+.toast .tx b{display:block;font-weight:600;margin-bottom:4px}
+.toast .x{cursor:pointer;color:var(--fg3,#8f8f8f);font-size:15px;line-height:1;padding:0 4px;flex-shrink:0}
+.toast .x:hover{color:var(--fg,#171717)}
+/* 遮罩层：变暗底色 + 8px 高斯模糊。模糊统一挂在这一处——所有弹窗（内容弹窗、确认框、
+   告知框）都走同一个 .modal-overlay，改一次即全站生效。变暗与模糊叠加：浅色下压暗页面、
+   深色下页面本来就黑，模糊把背后的内容虚化开，弹窗自然成为唯一焦点 */
+.modal-overlay{position:fixed;inset:0;background:var(--scrim,rgba(23,23,23,.45));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);z-index:400;display:flex;align-items:center;justify-content:center;padding:24px;overscroll-behavior:contain}
+/* 弹窗打开期间锁住背后的页面：遮罩是 fixed 层，弹窗内容滚到边界后滚动链会传给
+   document，表现为「弹窗不滚、背景在滚」。模态框在 body 下的增删由 shared.ui.js
+   ／MutationObserver 统一维护，覆盖 X / 遮罩 / Esc / 各页直接 remove 所有关闭路径 */
+body.modal-open{overflow:hidden}
+/* 全项目的内容型弹窗统一一档尺寸：固定宽 960px、固定高 640px，窄 / 矮视口靠 min() 自动
+   收缩、不溢出。高度必须是 height（不是 min-height）：账号详情在 EVkeys / 额度 / 用量 /
+   设备 之间切换、各列表数据量不同，弹窗尺寸都要纹丝不动，内容超出就落在弹窗内滚动，
+   绝不随内容多寡「蹦跳」。确认 / 告知框是刻意紧凑的另一档，见下方 .modal.confirm */
+.modal{display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--ds-background-100);border-radius:var(--r-lg,16px);padding:32px;width:min(960px,100%);height:min(640px,86vh);overflow:hidden;box-shadow:var(--sh-2,0 0 0 1px rgba(0,0,0,.08),0 4px 8px rgba(0,0,0,.06));animation:modalIn .18s ease}
+@keyframes modalIn{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
+/* 容器只为「把焦点接进弹窗」而可聚焦（tabindex=-1），不该画出焦点框 */
+.modal:focus{outline:none}
+/* 头部：标题 + 右上角 X，不参与滚动。X 因此永远钉在右上角，正文只在下方的
+   .modal-body 里滚，滚动的字永远不会钻到 X 底下（不叠加、不遮挡） */
+.modal-head{flex-shrink:0;display:flex;flex-wrap:wrap;align-items:flex-start;gap:16px;margin-bottom:16px}
+/* 确认框头部：图标在标题左侧、与标题同一行，且中心对齐同一条中线（align-items:center）。
+   头部里的 h3 必须显式 margin:0——`.modal.confirm h3` 的 8px 下边距优先级更高，
+   而 flex 居中连外边距一起算，会把图标顶得比标题中心高一截。
+   X 靠 margin-left:auto 依旧钉在右上角。
+   图标是定死的正方形圆，flex-shrink:0 保证标题再长也不压扁它；
+   别给它 flex-basis/width:100% 之类「撑行」写法——那会覆盖它自己的 width，
+   把圆拉成整行宽的椭圆（之前感叹号被拉长的元凶） */
+.modal.confirm .modal-head{align-items:center}
+.modal.confirm .modal-head h3{margin:0}
+.modal-head .confirm-ic{flex-shrink:0;margin-bottom:0}
+/* 正文：整个弹窗唯一可滚动的地方，内容不足时撑满剩余高度。
+   overflow-y:auto 会让 overflow-x 一并算成 auto（规范：一轴非 visible、另一轴 visible
+   时后者取 auto），于是滚动框会把输入框的 focus 外发光在左右两侧贴边裁掉。
+   这里留 4px（发光外圈宽度）内边距、再用等量负外边距抵消回去：内容位置分毫不动，
+   外圈有地方画，不再被挡 */
+.modal-body{min-height:0;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;margin:-4px;padding:4px}
+/* 正文首行就是副标题时，别让它自己的负外边距把首行顶出滚动区 */
+.modal-body>.modal-sub:first-child{margin-top:0}
+/* 右上角 X：所有弹窗统一的关闭入口（openModal 注入，页面各自的 HTML 不再写关闭按钮） */
+.modal-x{flex-shrink:0;margin-left:auto;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border:none;padding:0;border-radius:var(--r-sm);background:none;color:var(--fg3,#8f8f8f);font-size:18px;line-height:1;cursor:pointer;transition:background var(--motion-fast),color var(--motion-fast)}
+.modal-x:hover{background:var(--soft,#f2f2f2);color:var(--fg,#171717)}
+.modal-x:focus-visible{outline:none;box-shadow:var(--ds-focus-ring,0 0 0 2px #fff,0 0 0 4px #0070f3)}
+.modal h3{font-size:16px;font-weight:600;letter-spacing:-.4px;margin-bottom:16px}
+.modal-head h3{margin:0}
+.modal label{display:block;font-size:12px;font-weight:500;margin:16px 0 8px;color:var(--fg2,#4d4d4d)}
+.modal-actions{display:flex;gap:8px;margin-top:24px;justify-content:flex-end}
+/* 底部操作条：同样不参与滚动，永远贴在弹窗底边（正文 flex:1 把它顶到最下面） */
+.modal>.modal-actions{flex-shrink:0;margin-top:0;padding-top:24px}
+/* 确认 / 告知框：刻意紧凑的另一档——height:auto 退出上面的固定高、min-height:0 退出最小高，
+   只告知一两句话却撑成 640px 的空白反而难看 */
+.modal.confirm{max-width:400px;height:auto;min-height:0;padding:24px;border-radius:var(--r-md,12px)}
+.modal.confirm h3{margin-bottom:8px}
+.modal.confirm .cd{font-size:14px;color:var(--fg2,#4d4d4d);line-height:1.6}
+/* 弹窗标题下的一句说明：抵掉 h3 的 16px 下边距，把说明拉近标题、与正文拉开 */
+.modal-sub{margin:-8px 0 16px}
+.confirm-ic{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#fff;background:var(--blue,#0070f3);margin-bottom:16px}
+.modal.confirm.danger .confirm-ic{background:var(--red,#ee0000)}
+.btn-danger-solid{background:var(--red,#ee0000);color:#fff;box-shadow:0 0 0 1px var(--red,#ee0000)}
+.btn-danger-solid:hover{background:var(--red-deep,#c50000)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-primary:disabled,.btn-danger-solid:disabled{opacity:.45}
+/* 无边框按钮：分页器、表格行内操作都用它；两个外壳（面板 / 用户控制台）都注入这一份 */
+.btn-ghost{box-shadow:none;background:transparent;color:var(--fg2,#4d4d4d)}
+.btn-ghost:hover{background:var(--soft,#f2f2f2);color:var(--fg,#171717)}
+/* ============ 导航栏 logo ============ */
+.logo-mark{width:20px;height:20px;flex-shrink:0;display:block}
+/* ============ 密码可见切换 ============ */
+/* .pw 承载输入框原本的下边距与横向布局，眼睛按钮贴在输入框右内缘。
+   .pw-block 用于堆叠表单（登录 / 注册 / 首次改密页），行内表单（我的页的改密行）
+   由 .apply-row>.pw 自己撑宽，两种布局同一套标记 */
+.pw{position:relative;display:flex;align-items:center}
+.pw>.input{padding-right:48px;margin-bottom:0}
+.pw.pw-block{margin-bottom:16px}
+.pw-eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);border:none;background:none;
+  font-family:inherit;font-size:12px;line-height:1;color:var(--fg3,#8f8f8f);cursor:pointer;padding:8px 4px;border-radius:4px}
+.pw-eye:hover{color:var(--fg,#171717)}
+.pw-eye:focus-visible{outline:none;box-shadow:var(--ds-focus-ring,0 0 0 2px #fff,0 0 0 4px #0070f3)}
+/* ============ 分页条（各列表共用：管理面板 + 用户控制台都注入这一份） ============ */
+.pager{justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:wrap}
+.pager button:disabled{opacity:.4;cursor:not-allowed}
+/* 页码信息占固定宽度：页数/总数位数变化时，「首页 / 上一页 / 下一页 / 末页」不会左右跳；
+   tabular-nums 让数字本身等宽，翻页过程中文字不抖 */
+.pager .pg-info{display:inline-flex;align-items:center;justify-content:center;width:200px;
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+/* ============ 通知中心（顶栏铃铛 + 弹窗：管理端与用户控制台共用这一份） ============ */
+/* 铃铛自带定位上下文：未读红点绝对定位挂在它右上角，不依赖各外壳 .icon-btn 的定位方式 */
+.notif-btn{position:relative}
+.notif-btn .notif-dot{position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;
+  background:var(--red,#e5484d);display:none}
+/* 弹窗高度写死：切页签 / 翻页只重绘内容，窗口尺寸零跳动（左右留白由 .modal 自身负责） */
+#notif-modal .modal{height:min(70vh,560px);display:flex;flex-direction:column}
+/* 内容区内部滚动、翻页条单独占底部一行：公告再多，翻页器也钉在弹窗底部不动。
+   openModal 会把弹窗内容整体包进 .modal-body（弹窗正文的唯一滚动区），所以这里要把
+   正文改成纵向 flex，并让它吃满弹窗剩余高度（flex:1）：页签留在顶部，.notif-body 自己
+   滚，翻页条始终贴着弹窗底部——条目多条目少都在同一位置，不跟着内容走 */
+#notif-modal .modal-body{display:flex;flex:1 1 auto;flex-direction:column;overflow:hidden}
+.notif-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:4px;margin:0 -4px}
+.notif-foot{flex:0 0 auto;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.notif-foot .pager{margin-top:0;justify-content:center}
+/* 通知条目用网格排版：图标 / 文案 / 时间 / 删除四列在每一行都占同一列宽。
+   时间列取 max-content —— 库里的时间戳格式统一（YYYY-MM-DD HH:MM:SS）宽度一致，
+   于是逐行的时间戳与删除按钮严格对齐，文案长短、换行与否都不影响 */
+.notif-list{display:flex;flex-direction:column;gap:8px}
+.notif-item{display:grid;grid-template-columns:20px minmax(0,1fr) max-content 24px;align-items:center;
+  gap:12px;padding:12px 16px;border-radius:var(--r-sm);background:var(--soft,#f2f2f2);
+  box-shadow:var(--ring,inset 0 0 0 1px rgba(0,0,0,.06))}
+.notif-item .ic{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;color:var(--fg2,#4d4d4d)}
+.notif-item .ic svg{width:16px;height:16px}
+.notif-item .tx{min-width:0;font-size:14px;line-height:1.5;word-break:break-word}
+.notif-item .meta{font-size:12px;color:var(--fg3,#8f8f8f);white-space:nowrap;text-align:right;
+  font-variant-numeric:tabular-nums}
+.notif-item .del{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;
+  border:none;border-radius:var(--r-sm);background:none;color:var(--fg3,#8f8f8f);cursor:pointer;padding:0;
+  opacity:.35;transition:opacity var(--motion-fast),color var(--motion-fast)}
+.notif-item .del:hover,.notif-item .del:focus-visible{opacity:1;color:var(--red,#e5484d);background:var(--soft,#f2f2f2)}
+.notif-item .del svg{width:14px;height:14px}
+/* ============ 视觉隐藏（读屏可见） ============ */
+/* 状态列只有一个色点，说明原本只挂在 title 上——空元素上的 title 并不保证被播报。
+   圆点本体标 aria-hidden，语义改由紧随其后的这段文本承担，读屏只念一次 */
+/* 绝对定位必须写死 left/top：不写时它的包含块是初始包含块（最近的非 static 祖先可能是 body），
+   在可横向滚动的宽表格里会落在表格列的静态位置上，撑大整个文档的 scrollWidth（卡片的
+   overflow:hidden 也拦不住，因为包含块在卡片之外）。钉在 0/0 后它只占 1px，不再参与横向溢出 */
+.sr-only{position:absolute;left:0;top:0;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+  clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+/* ============ 减少动态效果 ============ */
+/* 前庭敏感用户关掉位移与淡入：切页、弹窗、通知都不再移动，只保留颜色类的即时反馈 */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
+}
+/* ============ 手机窄屏 ============ */
+/* 放在文件末尾：这些覆盖要压过上面各组件的基础规则——同特异度时由源码顺序决定，
+   写在组件定义之前会被后面的基础值盖回去 */
+@media (max-width:640px){
+  /* 遮罩与弹窗内边距同时收紧，把宽度让给内容；高度改用 dvh，跟随移动端地址栏伸缩，
+     否则 86vh 会在地址栏收起时多出一截、再把操作条顶出屏幕。640px 以上仍是 960×640 */
+  .modal-overlay{padding:12px}
+  .modal{padding:20px 16px;width:100%;height:min(640px,86vh);height:min(640px,calc(100dvh - 24px));border-radius:12px}
+  .modal-head{gap:8px;margin-bottom:12px}
+  /* 长标题/长插件名必须能断行，否则会把右上角 X 挤到下一行 */
+  .modal-head h3{min-width:0;overflow-wrap:anywhere}
+  /* 两三个按钮在窄屏一行排不下时换行，不撑出横向滚动 */
+  .modal-actions{flex-wrap:wrap;margin-top:16px}
+  .modal>.modal-actions{padding-top:16px}
+  /* 确认框按内容自适应高度；长文案或需要手动输入确认词时不能超过视口，超出在正文内滚 */
+  .modal.confirm{max-height:calc(100dvh - 24px)}
+  /* 长串（URL / JSON / EVkey）在窄屏必须能断行，否则会把弹窗拉出横向滚动条 */
+  .modal-body{overflow-wrap:anywhere}
+  .modal .modal-sub{margin:-4px 0 12px}
+  /* 通知条目：时间列 max-content 在窄屏会把正文压成一条缝，改成图标 + 正文 + 删除三列，
+     时间单独落到正文下方一行 */
+  .notif-item{grid-template-columns:20px minmax(0,1fr) 24px;align-items:start;gap:4px 8px}
+  .notif-item .ic{grid-column:1;grid-row:1}
+  .notif-item .tx{grid-column:2;grid-row:1}
+  .notif-item .meta{grid-column:2;grid-row:2;text-align:left}
+  .notif-item .del{grid-column:3;grid-row:1;align-self:start}
+  #notif-modal .modal{height:min(70vh,560px);height:min(70dvh,560px)}
+  /* 分页条：200px 的页码信息会把四个按钮挤成参差两行。改成信息独占一行、按钮居中一行 */
+  .pager{justify-content:center;gap:6px}
+  .pager .pg-info{order:-1;width:100%}
+}
+@media (max-width:400px){
+  .modal-overlay{padding:8px}
+  .modal{padding:16px 12px;height:min(640px,calc(100dvh - 16px));border-radius:10px}
+  .modal.confirm{max-height:calc(100dvh - 16px)}
+}
+
+/* 全站守则：不出现滚动条 */
+*,
+*::before,
+*::after {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+:root{
+  --d-line:#E5E5E5;--d-line-2:#DCDCDC;--d-line-3:#CFCFCF;
+  --d-fill:#F7F7F7;--d-fill-2:#F2F2F2;--d-fill-3:#EBEBEB;
+  --d-surface:#FFFFFF;--d-focus:#0070F3;--d-ring:rgba(0,112,243,.14);
+  --d-shadow-1:0 1px 2px rgba(0,0,0,.04);
+  --d-shadow-2:0 0 0 1px rgba(0,0,0,.06),0 2px 4px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.06);
+  --d-shadow-3:0 0 0 1px rgba(0,0,0,.08),0 4px 8px rgba(0,0,0,.06),0 16px 48px rgba(0,0,0,.12);
+}
+.dark{
+  --d-line:#2A2A2A;--d-line-2:#3D3D3D;--d-line-3:#525252;
+  --d-fill:#161616;--d-fill-2:#1F1F1F;--d-fill-3:#292929;
+  --d-surface:#111111;--d-focus:#50A8FF;--d-ring:rgba(80,168,255,.18);
+  --d-shadow-1:0 1px 2px rgba(0,0,0,.35);
+  --d-shadow-2:0 0 0 1px rgba(255,255,255,.08),0 2px 4px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.45);
+  --d-shadow-3:0 0 0 1px rgba(255,255,255,.1),0 4px 8px rgba(0,0,0,.35),0 16px 48px rgba(0,0,0,.55);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:var(--sans);background:var(--bg);color:var(--fg);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
+a,button{-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit}
+[hidden]{display:none !important}
+
+/* ---------- 应用外壳 ---------- */
+.app{display:flex;height:100vh;height:100dvh;overflow:hidden;background:var(--bg)}
+
+/* ---------- 左侧文件树栏 ---------- */
+.tree{width:252px;flex:none;display:flex;flex-direction:column;min-height:0;background:var(--d-surface);border-right:1px solid var(--d-line)}
+.tree-head{height:60px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px 0 16px;border-bottom:1px solid var(--d-line)}
+.tree-brand{display:flex;align-items:center;gap:8px;min-width:0;flex:1;min-height:44px;color:var(--fg);text-decoration:none;border-radius:6px}
+.tree-brand:hover{opacity:.75}
+.tree-brand:focus-visible{outline:2px solid var(--d-focus);outline-offset:2px}
+.tree-brand .logo-mark{width:26px;height:26px;flex:none}
+.tree-brand span{font-size:16px;font-weight:600;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tree-ver{flex:none;font-family:var(--mono);font-size:10px;line-height:1;color:var(--fg3);padding:4px 6px;border:1px solid var(--d-line);border-radius:4px}
+.tree-close{display:none;align-items:center;justify-content:center;width:44px;height:44px;flex:none;padding:0;border:0;border-radius:6px;background:transparent;color:var(--fg2);cursor:pointer}
+.tree-close:hover{background:var(--d-fill);color:var(--fg)}
+.tree-close:focus-visible{outline:2px solid var(--d-focus);outline-offset:1px}
+.tree-close svg{width:18px;height:18px;display:block}
+.tree-scroll{flex:1;min-height:0;overflow-y:auto;padding:8px}
+.tree-group+.tree-group{margin-top:6px;padding-top:6px;border-top:1px solid var(--d-fill-2)}
+.tree-folder{width:100%;height:32px;display:flex;align-items:center;gap:8px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--fg2);font-size:13px;font-weight:500;text-align:left;cursor:pointer;transition:background-color .15s ease,color .15s ease}
+.tree-folder:hover{background:var(--d-fill);color:var(--fg)}
+.tree-folder:focus-visible{outline:2px solid var(--d-focus);outline-offset:-2px}
+.tf-chev{width:12px;height:12px;flex:none;color:var(--fg3);transform:rotate(90deg);transition:transform .15s ease}
+.tree-folder[aria-expanded="false"] .tf-chev{transform:none}
+.tf-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tf-count{flex:none;font-family:var(--mono);font-size:11px;font-weight:400;color:var(--fg3)}
+.tree-kids{margin-left:18px;padding-left:8px}
+.tree-file{display:flex;align-items:center;height:32px;padding:0 8px;border-radius:6px;color:var(--fg2);font-size:13px;text-decoration:none;min-width:0;transition:background-color .15s ease,color .15s ease}
+.tree-file:hover{background:var(--d-fill);color:var(--fg)}
+.tree-file:focus-visible{outline:2px solid var(--d-focus);outline-offset:-2px}
+.tree-file.on{background:var(--d-fill-2);color:var(--fg);font-weight:500}
+.tf-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tree-empty{padding:4px 8px 4px 26px;font-size:12px;color:var(--fg3)}
+.tree-foot{display:none;flex:none;flex-direction:column;gap:4px;padding:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--d-line)}
+.tree-foot a{display:flex;align-items:center;gap:8px;height:44px;padding:0 10px;border-radius:6px;color:var(--fg2);font-size:14px;text-decoration:none}
+.tree-foot a:hover{background:var(--d-fill);color:var(--fg)}
+.tree-foot a:focus-visible{outline:2px solid var(--d-focus);outline-offset:-2px}
+
+/* ---------- 右侧主区域 ---------- */
+.shell{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+.topbar{flex:none;height:60px;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--d-line);background:var(--d-surface)}
+.menu-btn{display:none;align-items:center;justify-content:center;width:44px;height:44px;flex:none;padding:0;border:1px solid var(--d-line);border-radius:6px;background:var(--d-surface);color:var(--fg2);cursor:pointer;transition:background-color .15s ease,border-color .15s ease}
+.menu-btn:hover{background:var(--d-fill);border-color:var(--d-line-2);color:var(--fg)}
+.menu-btn:focus-visible{outline:2px solid var(--d-focus);outline-offset:1px}
+.menu-btn svg{width:18px;height:18px;display:block}
+.crumbs{display:flex;align-items:center;gap:8px;min-width:0;flex:1;font-size:13px;color:var(--fg3);white-space:nowrap;overflow:hidden}
+.crumbs a{color:var(--fg3);text-decoration:none;transition:color .15s ease}
+.crumbs a:hover{color:var(--fg)}
+.crumbs a:focus-visible{outline:2px solid var(--d-focus);outline-offset:2px;border-radius:4px}
+.crumbs .sep{color:var(--line-3,var(--d-line-3));flex:none}
+.crumbs .cur{color:var(--fg);font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.top-actions{display:flex;align-items:center;gap:8px;flex:none}
+.top-actions .ver{font-family:var(--mono);font-size:11px;color:var(--fg3);height:28px;display:inline-flex;align-items:center;padding:0 8px;border:1px solid var(--d-line);border-radius:4px}
+.top-actions .hd-lnk,.top-actions .lnk{display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 14px;border:1px solid var(--d-line);border-radius:6px;background:var(--d-surface);color:var(--fg);font-size:13px;font-weight:500;text-decoration:none;white-space:nowrap;transition:background-color .15s ease,border-color .15s ease}
+.top-actions .hd-lnk:hover,.top-actions .lnk:hover{background:var(--d-fill);border-color:var(--d-line-2)}
+.top-actions .hd-lnk:focus-visible,.top-actions .lnk:focus-visible{outline:2px solid var(--d-focus);outline-offset:1px}
+.scroll{flex:1;min-height:0;overflow-y:auto;scroll-behavior:smooth}
+.content{max-width:1120px;margin:0 auto;padding:40px 40px 72px;display:grid;grid-template-columns:minmax(0,1fr) 208px;gap:48px;align-items:start}
+.main{min-width:0;max-width:860px}
+.main [id]{scroll-margin-top:24px}
+
+/* ---------- 右侧悬浮目录 ---------- */
+.toc{position:sticky;top:24px;align-self:start;max-height:calc(100vh - 48px);overflow-y:auto}
+.toc-h{padding:4px 8px 8px;font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--fg3)}
+.toc-list{display:flex;flex-direction:column;gap:1px}
+.toc-l{display:block;min-height:34px;padding:7px 8px;border-radius:6px;color:var(--fg2);font-size:13px;line-height:1.45;text-decoration:none;word-break:break-word;transition:background-color .15s ease,color .15s ease}
+.toc-l:hover{background:var(--d-fill);color:var(--fg)}
+.toc-l:focus-visible{outline:2px solid var(--d-focus);outline-offset:-2px}
+.toc-l.lv3{padding-left:20px;font-size:12px;color:var(--fg3)}
+.toc-l.on{background:var(--d-fill-2);color:var(--fg);font-weight:500}
+.toc-empty{padding:4px 8px;font-size:12px;color:var(--fg3)}
+
+/* ---------- 页面头部 ---------- */
+.kicker{margin-bottom:8px;font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--fg3)}
+.doc-h1{font-size:32px;font-weight:600;letter-spacing:-.02em;line-height:1.2;word-break:break-word}
+.pmeta{margin-top:8px;font-size:12px;color:var(--fg3)}
+.pgroups{display:flex;align-items:flex-start;gap:12px;margin-top:14px}
+.pgroups-k{flex:none;font-size:12px;color:var(--fg3);line-height:24px}
+.ptags{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;font-size:11px;line-height:20px;padding:0 8px;border:1px solid var(--d-line);border-radius:999px;background:var(--d-fill-2);color:var(--fg2)}
+.chip-all{background:var(--ds-blue-100);color:var(--ds-blue-800);border-color:transparent}
+.xnone{font-size:12px;color:var(--fg3);line-height:24px}
+
+/* ---------- 插件详情分区：基本信息 / 路由与参数 / 文档正文 ---------- */
+.doc-region{margin-top:28px;padding-top:28px;border-top:1px solid var(--d-line)}
+.region-title{margin:0 0 12px;font-size:18px;font-weight:600;line-height:1.4;letter-spacing:-.01em;color:var(--fg)}
+.sec{margin:16px 0 6px;font-size:12px;font-weight:600;color:var(--fg2)}
+.region-title+.sec{margin-top:0}
+.rt{display:flex;align-items:flex-start;gap:8px;padding:8px 0;border-bottom:1px solid var(--d-fill-2)}
+.rt:last-child{border-bottom:none}
+.rt .m{flex:none;margin-top:1px;padding:0 8px;border-radius:4px;background:var(--d-fill-2);font-family:var(--mono);font-size:11px;line-height:22px;color:var(--fg3)}
+.rtb{flex:1;min-width:0}
+.rt .p{display:block;font-family:var(--mono);font-size:12px;line-height:1.6;color:var(--fg);word-break:break-all}
+.rtsub{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px;padding-left:8px;border-left:2px solid var(--d-line)}
+.rtsub-k{font-size:11px;color:var(--fg3)}
+.rtsub-v{padding:1px 8px;border-radius:4px;background:var(--d-fill-2);font-family:var(--mono);font-size:11px;color:var(--fg2)}
+.pmrow{display:flex;flex-wrap:wrap;gap:6px}
+.pmk{padding:2px 8px;border-radius:4px;background:var(--d-fill-2);font-family:var(--mono);font-size:11px;color:var(--fg2)}
+.none{padding:4px 0;font-size:12px;color:var(--fg3)}
+
+/* ---------- Markdown 正文 ---------- */
+.md{font-size:14px;line-height:1.75;color:var(--fg2);word-wrap:break-word;letter-spacing:-.003em;text-align:justify;text-justify:inter-ideograph}
+.md>:first-child{margin-top:0}
+.md h1,.md h2,.md h3,.md h4,.md h5,.md h6{color:var(--fg);font-weight:600;scroll-margin-top:24px;text-align:left}
+.md h1{margin:0 0 16px;font-size:32px;line-height:1.2;letter-spacing:-.02em}
+.md h2{margin:40px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--d-line);font-size:24px;line-height:1.25;letter-spacing:-.015em}
+.md h3{margin:32px 0 8px;font-size:18px;line-height:1.4;letter-spacing:-.01em}
+.md h4{margin:24px 0 8px;font-size:16px;line-height:1.4}
+.md p{margin:0 0 16px}
+.md a{color:var(--fg);font-weight:500;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;text-decoration-color:var(--fg3);transition:text-decoration-color .15s ease}
+.md a:hover{text-decoration-color:var(--fg)}
+.md strong{color:var(--fg);font-weight:600}
+.md ul,.md ol{margin:0 0 16px;padding-left:22px}
+.md li{margin:4px 0}
+.md li::marker{color:var(--fg3)}
+.md hr{border:0;border-top:1px solid var(--d-line);margin:32px 0}
+.md code{font-family:var(--mono);font-size:12.5px;background:var(--d-fill-2);color:var(--fg);padding:1px 5px;border-radius:4px}
+.md pre{margin:0 0 16px;padding:16px;border:1px solid var(--d-line);border-radius:8px;background:var(--d-fill);overflow-x:auto;tab-size:2;text-align:left}
+.md pre code{display:block;padding:0;background:none;border-radius:0;font-size:13px;line-height:20px;white-space:pre}
+.md blockquote{margin:0 0 16px;padding:0 0 0 16px;border-left:2px solid var(--d-line-2);color:var(--fg2)}
+.md blockquote>:last-child{margin-bottom:0}
+.table-wrap{width:100%;max-width:100%;overflow-x:auto;margin:0 0 16px}
+.table-wrap table{margin:0}
+.md table{display:table;width:100%;max-width:100%;border-collapse:collapse;border-spacing:0;table-layout:auto;margin:0 0 16px;font-size:13px;line-height:1.6;border:1px solid var(--d-line)}
+.md th,.md td{padding:8px 12px;border:1px solid var(--d-line);vertical-align:top;overflow-wrap:anywhere;word-break:normal}
+.md th{font-size:11px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--fg3);white-space:nowrap;background:var(--d-fill);text-align:left}
+.md td{background:transparent;text-align:justify;text-justify:inter-ideograph}
+.md td:first-child{overflow-wrap:break-word}
+.md td:first-child code{white-space:nowrap}
+.md th:not(:last-child),.md td:not(:last-child){min-width:128px}
+.md tr:last-child td{border-bottom:1px solid var(--d-line)}
+.md img{max-width:100%;height:auto;border:1px solid var(--d-line);border-radius:8px}
+
+/* ---------- 插件索引卡片 ---------- */
+.plugins{margin-top:48px;padding-top:32px;border-top:1px solid var(--d-line)}
+.secbar{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding-bottom:12px;border-bottom:1px solid var(--d-line)}
+.secbar-t{font-size:16px;font-weight:600;letter-spacing:-.015em;color:var(--fg)}
+.secbar-c{font-size:12px;color:var(--fg3)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px;align-items:start}
+.xcard{display:flex;flex-direction:column;min-width:0;padding:16px;border:1px solid var(--d-line);border-radius:8px;background:var(--d-surface);text-decoration:none;color:inherit;outline:none;transition:background-color .15s ease,border-color .15s ease}
+.xcard:hover{background:var(--d-fill);border-color:var(--d-line-2)}
+.xcard:focus-visible{outline:2px solid var(--d-focus);outline-offset:2px}
+.xname{flex-shrink:0;font-size:16px;font-weight:600;letter-spacing:-.015em;line-height:24px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}
+.xdesc{flex-shrink:0;margin-top:4px;font-size:13px;line-height:1.6;color:var(--fg2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.xtags{flex-shrink:0;display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.xmore{flex-shrink:0;margin-top:12px;padding-top:12px;border-top:1px solid var(--d-fill-3);font-size:12px;font-weight:500;color:var(--fg2)}
+.xcard:hover .xmore{color:var(--fg)}
+.empty{padding:28px 0;font-size:14px;color:var(--fg3)}
+
+.nav-backdrop{display:none}
+
+/* ---------- 移动端：文件树变抽屉，右侧目录隐藏 ---------- */
+@media (max-width:1023.98px){
+  html.nav-open{overflow:hidden}
+  .tree{position:fixed;top:0;bottom:0;left:0;z-index:80;width:min(84vw,320px);max-width:320px;transform:translateX(-100%);visibility:hidden;overflow:hidden;box-shadow:var(--d-shadow-3);transition:transform .22s cubic-bezier(.2,.8,.2,1),visibility 0s linear .22s}
+  .tree.open{transform:none;visibility:visible;transition:transform .22s cubic-bezier(.2,.8,.2,1),visibility 0s}
+  .tree-head{padding-top:env(safe-area-inset-top);height:calc(60px + env(safe-area-inset-top))}
+  .tree-close{display:inline-flex}
+  .tree-foot{display:flex}
+  .nav-backdrop{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.36)}
+  .nav-backdrop.open{display:block}
+  .menu-btn{display:inline-flex}
+  .topbar{padding:0 12px}
+  .top-actions{display:none}
+  .content{display:block;max-width:920px;padding:28px 24px 56px}
+  .main{max-width:none}
+  .toc{display:none}
+  .grid{grid-template-columns:1fr}
+}
+@media (min-width:560px) and (max-width:1023.98px){
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:767.98px){
+  .content{padding:24px 16px 48px}
+  .doc-h1{font-size:28px}
+  .md h1{font-size:28px}
+  .md h2{font-size:20px}
+  .md h3{font-size:17px}
+  .pgroups{flex-direction:column;gap:6px}
+  .pgroups-k{line-height:1.4}
+  .table-wrap{overflow:visible}
+  .md table{display:block;width:100%;max-width:100%;table-layout:auto;overflow:visible;border:none}
+  .md thead{display:none}
+  .md tbody{display:block}
+  .md tbody tr{display:block;margin-top:12px;padding:12px;border:1px solid var(--d-line);border-radius:8px;background:var(--d-surface)}
+  .md tbody tr:first-child{margin-top:0}
+  .md td,.md td:not(:last-child){display:block;position:relative;min-height:26px;min-width:0;padding:4px 0 4px 108px;border:none;word-break:break-word;overflow-wrap:anywhere}
+  .md td::before{content:attr(data-label);position:absolute;left:0;top:4px;width:96px;font-size:12px;font-weight:500;line-height:1.6;color:var(--fg3);white-space:normal;overflow-wrap:normal;word-break:normal}
+  .md td:not([data-label]){padding-left:0}
+  .md td:not([data-label])::before{display:none}
+  .md td code{word-break:normal;overflow-wrap:anywhere}
+  .md pre{overflow-x:visible}
+  .md pre code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+  .md a.md-a-standalone{display:inline-flex;align-items:center;min-height:44px;max-width:100%}
+}
+@media (max-width:400px){
+  .crumbs{gap:6px;font-size:12px}
+  .xcard{padding:14px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none !important;transition:none !important;scroll-behavior:auto !important}
+}
+</style>
+<script>(function(){try{var t=localStorage.getItem('ink_theme');if(t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches))document.documentElement.className+=' dark'}catch(e){}})();</script>
+</head>
+<body>
+<div class="app">
+  <aside class="tree" id="doc-tree" aria-label="文档文件树">
+    <div class="tree-head">
+      <a class="tree-brand" href="/"><svg class="logo-mark" viewBox="7 -3 128 161.6217803955078" width="20" height="20" aria-hidden="true" focusable="false"><path fill="#8A6DB1" d="M61 86.1962L26.5 106.115C22.5 108.424 17.5 105.537 17.5 100.919L17.5 61.0814C17.5 56.4626 22.5 53.5759 26.5 55.8853L61 75.8038C65 78.1133 65 83.8867 61 86.1962Z"/><path fill="#8A6DB1" d="M119 53.1962L84.5 73.1147C80.5 75.4241 75.5 72.5374 75.5 67.9186L75.5 28.0814C75.5 23.4626 80.5 20.5759 84.5 22.8853L119 42.8038C123 45.1132 123 50.8868 119 53.1962Z"/><path fill="#6E5494" d="M72.3109 27.8923L72.3109 67.7295C72.3109 72.3483 67.3109 75.235 63.3109 72.9256L28.8109 53.007C24.8109 50.6976 24.8109 44.9241 28.8109 42.6147L63.3109 22.6962C67.3109 20.3867 72.3109 23.2735 72.3109 27.8923Z"/><path fill="#6E5494" d="M72.3109 93.8923L72.3109 133.729C72.3109 138.348 67.3109 141.235 63.3109 138.926L28.8109 119.007C24.8109 116.698 24.8109 110.924 28.8109 108.615L63.3109 88.6962C67.3109 86.3867 72.3109 89.2735 72.3109 93.8923Z"/><circle cx="101" cy="96" r="12" fill="#5A4378"/></svg><span>eInkViews</span></a>
+      <span class="tree-ver">v1.0.51</span>
+      <button type="button" class="tree-close" aria-label="关闭文件树">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <nav class="tree-scroll" aria-label="文档文件列表"><div class="tree-group"><button type="button" class="tree-folder" data-tree-toggle="project" aria-expanded="true"><svg class="tf-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg><span class="tf-name">项目文档</span></button><div class="tree-kids" data-tree-kids="project"><a class="tree-file" href="/docs"><span class="tf-title">README.md</span></a></div></div><div class="tree-group"><button type="button" class="tree-folder" data-tree-toggle="plugins" aria-expanded="true"><svg class="tf-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg><span class="tf-name">插件文档</span><span class="tf-count">14</span></button><div class="tree-kids" data-tree-kids="plugins"><a class="tree-file" href="/docs/plugins/color_test"><span class="tf-title">color_test</span></a><a class="tree-file" href="/docs/plugins/color_test_4c"><span class="tf-title">color_test_4c</span></a><a class="tree-file" href="/docs/plugins/formula1"><span class="tf-title">formula1</span></a><a class="tree-file" href="/docs/plugins/github"><span class="tf-title">github</span></a><a class="tree-file" href="/docs/plugins/lunar"><span class="tf-title">lunar</span></a><a class="tree-file" href="/docs/plugins/miniflux"><span class="tf-title">miniflux</span></a><a class="tree-file on" href="/docs/plugins/mmc_calendar" aria-current="page"><span class="tf-title">mmc_calendar</span></a><a class="tree-file" href="/docs/plugins/openmeteo"><span class="tf-title">openmeteo</span></a><a class="tree-file" href="/docs/plugins/plugin_template"><span class="tf-title">plugin_template</span></a><a class="tree-file" href="/docs/plugins/schedule"><span class="tf-title">schedule</span></a><a class="tree-file" href="/docs/plugins/steam"><span class="tf-title">steam</span></a><a class="tree-file" href="/docs/plugins/weather_landscape"><span class="tf-title">weather_landscape</span></a><a class="tree-file" href="/docs/plugins/wikipedia"><span class="tf-title">wikipedia</span></a><a class="tree-file" href="/docs/plugins/zhihu"><span class="tf-title">zhihu</span></a></div></div></nav>
+    <div class="tree-foot">
+      <a href="/">首页</a>
+      
+    </div>
+  </aside>
+  <div class="nav-backdrop" id="nav-backdrop" aria-hidden="true"></div>
+
+  <div class="shell">
+    <header class="topbar">
+      <button type="button" class="menu-btn" aria-label="打开文件树" aria-expanded="false" aria-controls="doc-tree">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <nav class="crumbs" aria-label="当前位置"><a href="/docs">文档</a><span class="sep">/</span><a href="/docs#plugin-index">插件文档</a><span class="sep">/</span><span class="cur">mmc_calendar</span></nav>
+      <div class="top-actions">
+        <a class="hd-lnk" href="/">首页</a>
+        
+      </div>
+    </header>
+    <div class="scroll" id="doc-scroll">
+      <div class="content">
+        <main class="main"><header class="doc-head" id="overview"><div class="kicker">插件文档</div><h1 class="doc-h1">mmc_calendar</h1><p class="pmeta">1.0.0 · eInkViews · 1 条路由</p></header><section class="doc-region" id="routes-params"><h2 class="region-title">路由与参数</h2><div class="sec">路由</div><div class="rt"><span class="m">GET</span><div class="rtb"><span class="p">/mmc_calendar/view/daily</span><div class="rtsub"><span class="rtsub-k">尺寸</span><span class="rtsub-v">v3xl</span></div></div></div><div class="sec">插件参数</div><div class="pmrow"><span class="pmk">channel</span></div></section><section class="doc-region" id="doc-body"><article class="md"><h1 id="秒秒测日历mmc_calendar">秒秒测日历（mmc_calendar）</h1>
+<p>按频道号获取秒秒测官方当天的日历图，原样输出到墨水屏。日历内容由官方频道渲染，本插件不重绘文字。</p>
+<h2 id="功能特性">功能特性</h2>
+<ul>
+<li><strong>频道可选</strong>：通过 <code>channel</code> 参数切换日历频道，默认 1（秒秒测老黄历）。</li>
+<li><strong>原图直出</strong>：解码官方设备帧缓冲后原样返回，不缩放、不裁切、不重排。</li>
+<li><strong>单一尺寸</strong>：只提供 <code>v3xl</code>（输出 480×640 竖屏图），没有其它尺寸实现。</li>
+<li><strong>统一收尾</strong>：旋转 / 反色仍由框架参数的 <code>rotate</code> / <code>invert</code> 控制。</li>
+</ul>
+<h2 id="数据来源">数据来源</h2>
+<p>秒秒测设备接口 <code>http://mmc-prod-max.mmc-data.com/Calendar/api/image/get/device/image/</code>。
+插件按频道号 POST 请求，拿到 <code>iamge_url</code>（上游字段拼写如此）指向的帧缓冲二进制，
+按官方固件的格式解码：跳过 16 字节头、480 字节附加数据与尾部 16 字节，剩余
+38400 字节是 1bpp 位图，逐列重排并转置后得到 480×640 的竖屏图像。</p>
+<p>接口无需登录，但需要设备固件的 <code>User-Agent</code>（<code>MMC_WiFi/S.0.5.0</code>）。频道没有当日
+数据时上游返回 <code>iamge_url: &quot;error&quot;</code>，插件会报错而不是输出空白图。</p>
+<h2 id="支持的尺寸">支持的尺寸</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">size</th>
+<th style="text-align:left">视图文件</th>
+<th style="text-align:left">输出尺寸</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left" data-label="size"><code>v3xl</code></td>
+<td style="text-align:left" data-label="视图文件"><code>view/daily/v3xl.py</code></td>
+<td style="text-align:left" data-label="输出尺寸">480×640</td>
+<td style="text-align:left" data-label="说明">唯一支持的尺寸，原图直出</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="配置参数">配置参数</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">参数名</th>
+<th style="text-align:left">类型</th>
+<th style="text-align:left">必填</th>
+<th style="text-align:left">默认值</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left" data-label="size"><code>channel</code></td>
+<td style="text-align:left" data-label="视图文件">int</td>
+<td style="text-align:left" data-label="输出尺寸">否</td>
+<td style="text-align:left" data-label="说明"><code>1</code></td>
+<td style="text-align:left" data-label="参数名">频道号，取值见下方频道对照表</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="频道对照表">频道对照表</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:center">频道号</th>
+<th style="text-align:left">名称</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:center" data-label="size">1</td>
+<td style="text-align:left" data-label="视图文件">秒秒测老黄历</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">2</td>
+<td style="text-align:left" data-label="视图文件">胖柠檬（已废弃）</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">3</td>
+<td style="text-align:left" data-label="视图文件">秒秒测健康日历（已废弃）</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">6</td>
+<td style="text-align:left" data-label="视图文件">秒秒测乌鸡汤</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">9</td>
+<td style="text-align:left" data-label="视图文件">秒秒测冷知识（已废弃）</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">10</td>
+<td style="text-align:left" data-label="视图文件">秒秒测古诗词</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">11</td>
+<td style="text-align:left" data-label="视图文件">笔记侠</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">13</td>
+<td style="text-align:left" data-label="视图文件">怡禾健康日历（已废弃）</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">14</td>
+<td style="text-align:left" data-label="视图文件">老爸评测（已废弃）</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">15</td>
+<td style="text-align:left" data-label="视图文件">她说</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">16</td>
+<td style="text-align:left" data-label="视图文件">党史知识日历</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">17</td>
+<td style="text-align:left" data-label="视图文件">秒秒测英语单词</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">21</td>
+<td style="text-align:left" data-label="视图文件">秒秒测四大名著</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">26</td>
+<td style="text-align:left" data-label="视图文件">无理数电台</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">27</td>
+<td style="text-align:left" data-label="视图文件">别盲信研究所</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">28</td>
+<td style="text-align:left" data-label="视图文件">冷知实验室</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">29</td>
+<td style="text-align:left" data-label="视图文件">漫研社</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">30</td>
+<td style="text-align:left" data-label="视图文件">原声碎纸机</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">31</td>
+<td style="text-align:left" data-label="视图文件">远行指南</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">32</td>
+<td style="text-align:left" data-label="视图文件">占星止痛片</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">36</td>
+<td style="text-align:left" data-label="视图文件">薛氏情歌</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">37</td>
+<td style="text-align:left" data-label="视图文件">社交暗语</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">38</td>
+<td style="text-align:left" data-label="视图文件">成语典故</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">39</td>
+<td style="text-align:left" data-label="视图文件">经典情话</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">40</td>
+<td style="text-align:left" data-label="视图文件">实用英语</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">41</td>
+<td style="text-align:left" data-label="视图文件">体育日历</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">42</td>
+<td style="text-align:left" data-label="视图文件">土味情话</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">43</td>
+<td style="text-align:left" data-label="视图文件">邪修大法</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">44</td>
+<td style="text-align:left" data-label="视图文件">知乎高赞回答</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">45</td>
+<td style="text-align:left" data-label="视图文件">逗包</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">46</td>
+<td style="text-align:left" data-label="视图文件">五行穿衣指南</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">47</td>
+<td style="text-align:left" data-label="视图文件">字薮</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">48</td>
+<td style="text-align:left" data-label="视图文件">每日一句正能量</td>
+</tr>
+<tr>
+<td style="text-align:center" data-label="size">49</td>
+<td style="text-align:left" data-label="视图文件">生活小妙招</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="快速预览链接">快速预览链接</h2>
+<p>在运行主程序后，可直接点击查看效果（必须带 <code>size=v3xl</code>，与框架其它视图一致）：</p>
+<ul>
+<li><a href="http://127.0.0.1:5000/mmc_calendar/view/daily?size=v3xl&amp;channel=1">http://127.0.0.1:5000/mmc_calendar/view/daily?size=v3xl&amp;channel=1</a></li>
+<li><a href="http://127.0.0.1:5000/mmc_calendar/view/daily?size=v3xl&amp;channel=44">http://127.0.0.1:5000/mmc_calendar/view/daily?size=v3xl&amp;channel=44</a></li>
+</ul>
+<h2 id="目录结构">目录结构</h2>
+<pre><code class="language-text">mmc_calendar/
+├── __init__.py
+├── README.md
+├── plugin.json
+├── plugin_config.py
+├── routes.py
+├── lib/
+│   └── fetcher.py      # 频道请求 + 帧缓冲解码
+└── view/
+    └── daily/
+        └── v3xl.py     # 唯一尺寸：480×640 原图直出
+</code></pre>
+</article></section></main>
+        <aside class="toc" aria-label="本页目录">
+          <div class="toc-h">本页目录</div>
+          <nav class="toc-list"><a class="toc-l" href="#routes-params" data-toc-link>路由与参数</a><a class="toc-l" href="#功能特性" data-toc-link>功能特性</a><a class="toc-l" href="#数据来源" data-toc-link>数据来源</a><a class="toc-l" href="#支持的尺寸" data-toc-link>支持的尺寸</a><a class="toc-l" href="#配置参数" data-toc-link>配置参数</a><a class="toc-l" href="#频道对照表" data-toc-link>频道对照表</a><a class="toc-l" href="#快速预览链接" data-toc-link>快速预览链接</a><a class="toc-l" href="#目录结构" data-toc-link>目录结构</a></nav>
+        </aside>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var mq=window.matchMedia('(max-width:1023.98px)');
+  var tree=document.getElementById('doc-tree');
+  var menuBtn=document.querySelector('.menu-btn');
+  var closeBtn=document.querySelector('.tree-close');
+  var backdrop=document.getElementById('nav-backdrop');
+
+  function setOpen(open, focus){
+    if(!tree||!menuBtn||!backdrop) return;
+    tree.classList.toggle('open',open);
+    backdrop.classList.toggle('open',open);
+    menuBtn.setAttribute('aria-expanded',open?'true':'false');
+    document.documentElement.classList.toggle('nav-open',open&&mq.matches);
+    if(focus){ if(open&&closeBtn) closeBtn.focus(); else menuBtn.focus(); }
+  }
+  if(tree&&menuBtn&&backdrop){
+    menuBtn.addEventListener('click',function(){ setOpen(!tree.classList.contains('open'),true); });
+    if(closeBtn) closeBtn.addEventListener('click',function(){ setOpen(false,true); });
+    backdrop.addEventListener('click',function(){ setOpen(false,true); });
+    document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&tree.classList.contains('open')) setOpen(false,true); });
+    tree.addEventListener('click',function(e){ if(e.target.closest('a')) setOpen(false,false); });
+    if(mq.addEventListener) mq.addEventListener('change',function(){ if(!mq.matches) setOpen(false,false); });
+  }
+
+  document.querySelectorAll('[data-tree-toggle]').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var key=btn.getAttribute('data-tree-toggle');
+      var kids=document.querySelector('[data-tree-kids="'+key+'"]');
+      if(!kids) return;
+      var open=kids.hasAttribute('hidden');
+      if(open){ kids.removeAttribute('hidden'); btn.setAttribute('aria-expanded','true'); }
+      else { kids.setAttribute('hidden',''); btn.setAttribute('aria-expanded','false'); }
+    });
+  });
+
+  var scroller=document.getElementById('doc-scroll');
+  var tocLinks=Array.prototype.slice.call(document.querySelectorAll('[data-toc-link]'));
+  if(scroller&&tocLinks.length){
+    var targets=tocLinks.map(function(a){
+      var id=a.getAttribute('href').slice(1);
+      return { a:a, el:document.getElementById(id) };
+    }).filter(function(x){ return x.el; });
+    var reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function setActive(link){
+      tocLinks.forEach(function(a){ a.classList.toggle('on',a===link); a.removeAttribute('aria-current'); });
+      link.classList.add('on');
+      link.setAttribute('aria-current','location');
+    }
+    tocLinks.forEach(function(a){
+      a.addEventListener('click',function(e){
+        var id=a.getAttribute('href').slice(1);
+        var el=document.getElementById(id);
+        if(!el) return;
+        e.preventDefault();
+        el.scrollIntoView({ behavior:reduce?'auto':'smooth', block:'start' });
+        if(history.replaceState) history.replaceState(null,'','#'+id);
+        setActive(a);
+      });
+    });
+    var ticking=false;
+    function spy(){
+      if(ticking) return;
+      ticking=true;
+      requestAnimationFrame(function(){
+        ticking=false;
+        if(!targets.length) return;
+        var top=scroller.getBoundingClientRect().top+96;
+        var cur=targets[0];
+        targets.forEach(function(x){ if(x.el.getBoundingClientRect().top<=top) cur=x; });
+        if(cur) setActive(cur.a);
+      });
+    }
+    scroller.addEventListener('scroll',spy,{passive:true});
+    spy();
+  }
+
+  document.querySelectorAll('.md a').forEach(function(a){
+    var p=a.parentElement;
+    if(!p) return;
+    var around=(p.textContent||'').trim().length-(a.textContent||'').trim().length;
+    if(around<4) a.classList.add('md-a-standalone');
+  });
+})();
+</script>
+</body>
+</html>

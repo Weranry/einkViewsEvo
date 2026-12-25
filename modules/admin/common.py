@@ -23,6 +23,10 @@ def is_super_admin(request):
     state = getattr(request, 'state', None)
     if state is None:
         return True
+    # dev 模式整条鉴权链都是关的（注入的就是内置管理身份），配置页不该反过来把
+    # 敏感项藏起来；这条短路也避免本地开发时为本判定去查库。
+    if getattr(state, 'auth_source', '') == 'dev':
+        return True
     user = getattr(state, 'user', None)
     if not isinstance(user, dict):
         return False

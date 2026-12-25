@@ -117,7 +117,7 @@ def _get_auth_cache():
         return _auth_cache
 
 
-def create_session_token(user_id, remember=False):
+def create_session_token(user_id, remember=False, epoch=0):
     # PyJWT 只在会话 Cookie 上用（本地/单实例才有面板登录），所以延迟到函数内导入：
     # Vercel 侧走 evkey 鉴权、从不发会话，把 import 放模块级会让它白装一个包
     # （app.py 的导入链会经过本模块，模块级导入即 ImportError）。
@@ -125,6 +125,9 @@ def create_session_token(user_id, remember=False):
     now = int(time.time())
     payload = {
         'user_id': user_id,
+        # 账号的会话代次：改密 / 管理员重置密码时自增，旧令牌的 se 对不上即失效。
+        # 不带这个声明，JWT 一旦签发就无法吊销（保持登录 30 天甚至永久）。
+        'se': int(epoch or 0),
         'iat': now,
     }
     days = _remember_days() if remember else 0
@@ -137,12 +140,47 @@ def create_session_token(user_id, remember=False):
 
 
 def decode_session_token(token):
+    payload = decode_session_payload(token)
+    return payload.get('user_id') if payload else None
+
+
+def decode_session_payload(token):
+    """校验签名与有效期，返回完整载荷；无效返回 None"""
     import jwt
     try:
-        payload = jwt.decode(token, _jwt_secret(), algorithms=[JWT_ALGORITHM])
-        return payload.get('user_id')
+        return jwt.decode(token, _jwt_secret(), algorithms=[JWT_ALGORITHM])
     except (jwt.ExpiredSignatureError, jwt.InvalidTokenError):
         return None
+
+
+def session_user_from_token(token):
+    """会话令牌 → 账号行（同步查库，调用方负责放线程）
+
+    令牌有效还不够：账号必须仍存在且启用、且令牌里的会话代次与库里一致。
+    改密 / 管理员重置密码会把代次 +1，此前签发的所有 Cookie 立即作废。
+    """
+    payload = decode_session_payload(token)
+    if not payload:
+        return None
+    user_id = payload.get('user_id')
+    if user_id is None:
+        return None
+    user = _cached_get_account(user_id)
+    if user is None:
+        return None
+    if int(payload.get('se', 0) or 0) != int(user.get('session_epoch', 0) or 0):
+        return None
+    return user
+
+
+def _is_local_peer(host):
+    """直连对端是否回环/私网地址（本机 nginx / caddy 反代属于这种情况）"""
+    try:
+        import ipaddress
+        ip = ipaddress.ip_address(str(host or '').strip('[]'))
+        return ip.is_loopback or ip.is_private or ip.is_link_local
+    except ValueError:
+        return False
 
 
 def is_https_request(request):
@@ -150,10 +188,16 @@ def is_https_request(request):
 
     会话 Cookie 只在 HTTPS 下加 Secure：自托管 prod 常以 http://ip:5000 直连，
     带 Secure 的 Cookie 浏览器根本不会回传，登录后立刻又是未登录状态。
+
+    代理头只在两种情况下采信：显式打开 TRUST_PROXY_HEADERS，或直连对端本身就是
+    回环/私网（本机反代）。否则外部客户端可以伪造 X-Forwarded-Proto: https
+    让服务端误发 Secure Cookie / HSTS。
     """
-    proto = request.headers.get('x-forwarded-proto')
-    if proto:
-        return proto.split(',')[0].strip().lower() == 'https'
+    host = getattr(getattr(request, 'client', None), 'host', '') or ''
+    if bool(getattr(config, 'TRUST_PROXY_HEADERS', False)) or _is_local_peer(host):
+        proto = request.headers.get('x-forwarded-proto')
+        if proto:
+            return proto.split(',')[0].strip().lower() == 'https'
     return request.url.scheme == 'https'
 
 
@@ -211,22 +255,22 @@ async def check_auth(request: Request):
     """
     path = request.url.path
 
-    # 会话 Cookie 只代表「控制台登录态」，只对 /admin 前缀的控制台页面与接口生效。
+    # 会话 Cookie 只代表「控制台登录态」，只对 /admin 与 /account（个人中心）这两处
+    # 控制台页面与接口生效。
     # 内容面（/random/views、插件视图 /<插件>/view/<种类> 等）一律凭 evkey —— 否则任何
     # 能在 /login 登录的账号（含普通用户组）只要会话没过期，就能不凭 evkey 直接拉内容。
-    console_scope = path == '/admin' or path.startswith('/admin/')
+    console_scope = (path == '/admin' or path.startswith('/admin/')
+                     or path == '/account' or path.startswith('/account/'))
     session_token = request.cookies.get(SESSION_COOKIE_NAME) if console_scope else None
     if session_token and is_db_available():
         try:
-            user_id = decode_session_token(session_token)
-            if user_id is not None:
-                user = await asyncio.to_thread(_cached_get_account, user_id)
-                if user is not None:
-                    request.state.user = user
-                    request.state.user_group_id = user['group_id']
-                    request.state.user_group_name = user['group_name']
-                    request.state.auth_source = 'session'
-                    return
+            user = await asyncio.to_thread(session_user_from_token, session_token)
+            if user is not None:
+                request.state.user = user
+                request.state.user_group_id = user['group_id']
+                request.state.user_group_name = user['group_name']
+                request.state.auth_source = 'session'
+                return
         except Exception:
             pass
 

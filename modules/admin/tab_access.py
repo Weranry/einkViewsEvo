@@ -44,8 +44,9 @@ TAB_PREFIXES = {
     '/admin/api/announcements': frozenset(('users',)),
     '/admin/api/request-logs': frozenset(('logs',)),
     '/admin/api/audit-logs': frozenset(('logs',)),
-    '/admin/api/statistics': frozenset(('stats',)),
-    '/admin/api/stats': frozenset(('stats',)),
+    '/admin/api/statistics': frozenset(('stats', 'overview')),
+    # 概览页右卡就吃这份用量数据，只勾了「概览」的管理组不能因此拿到 403
+    '/admin/api/stats': frozenset(('stats', 'overview')),
     '/admin/api/cache': frozenset(('cache',)),
     '/admin/api/prerender': frozenset(('prerender',)),
     '/admin/api/config': _SHARED,

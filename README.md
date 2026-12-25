@@ -33,7 +33,7 @@ python -B run.py -prod  # 生产模式：启用鉴权，其余同 dev
 
 包含全部能力：资源缓存、SQLite 数据库（账号/用户组/权限/统计）、请求日志、管理面板 `/admin`。本地测试和自托管生产都用这个入口。
 
-存活探针 `GET /healthz`（**只在本地链路注册**，Vercel 侧没有）返回 `{"success":true,"status":"ok","mode":"dev","version":"1.0.43"}`。它不查库、不渲染、不写请求日志、不占限流额度，也不需要 evkey，专门给 Uptime Kuma / systemd / Docker healthcheck 这类外部监控轮询用——用 `/` 去探活会把 `request_logs` 刷满、还可能被限流。
+存活探针 `GET /healthz`（**只在本地链路注册**，Vercel 侧没有）返回 `{"success":true,"status":"ok","mode":"dev","version":"1.0.51"}`。它不查库、不渲染、不写请求日志、不占限流额度，也不需要 evkey，专门给 Uptime Kuma / systemd / Docker healthcheck 这类外部监控轮询用——用 `/` 去探活会把 `request_logs` 刷满、还可能被限流。
 
 Prometheus 指标出口 `GET /metrics`（同样只在本地链路注册，Prometheus 文本格式，手写于 `modules/utils/metrics.py`，不引第三方库）与 `/healthz` 同源：免鉴权、不占限流额度、不写请求日志。默认完全公开，配 `METRICS_TOKEN` 后需带 `?token=` 或 `Authorization: Bearer`，否则 403。指标覆盖进程（模式/版本/运行时长/RSS/库大小）、渲染（并发占用/累计/缓存命中/最近与最慢耗时）、插件请求数、限流拒绝数、共享后端与 leader 状态、日志队列、字体缓存、**鉴权缓存命中率**、预渲染缓存。每个请求还会带 `X-Request-ID`（请求头已有则复用）并在响应头回写，错误堆栈前会打一行 `[req=xxx] METHOD PATH STATUS ms`。
 
@@ -120,10 +120,61 @@ Vercel 侧只需配置前两个（`EVKEY` 必填，`AUTH_ENABLE` 可选）：`PO
 | `modules/mcp/` | MCP（AI Agent）接口：`routes.py`（`POST /mcp` 的 JSON-RPC 外壳、开关/限流/审计）、`auth.py`（Bearer evkey 鉴权）、`tools.py`（插件目录/预览/设备/预渲染工具，薄封装现有模块） |
 | `modules/database/audit.py` | 配置变更审计日志（谁在什么时候改过哪个管理接口） |
 | `modules/generate_views/render_metrics.py` | 渲染耗时打点（内存，只供健康检查与最近耗时展示） |
+| `modules/generate_views/view_runner.py` | 视图渲染公共入口：把「插件 + 视图路由 + 尺寸 + 业务参数 + 输出格式」跑成最终响应（内容路由、策略路由、设备取图共用同一条管线） |
+| `modules/plugins/size_fit.py` | 屏幕尺寸 ↔ 视图尺寸匹配规则（`size_key_for` / `route_fits` / `rotate_for_fit`），设备渲染项与策略编辑器共用一份，避免两处判定走偏 |
+| `modules/policy/` | 内容策略：`resolver.py`（规则解析：`day_type` all/weekday/weekend/dates + 起止时段，跨夜、切换点）、`store.py`（`policies` 表 CRUD 与配额）、`service.py`（校验归一化、`build_view_options` 按宽高筛可用视图路由、访问复核与参数合成） |
+| `modules/register/policy_routes.py` | 策略聚合路由 `GET /{用户名}/{策略slug}`：薄转发——只负责鉴权、解析当前时刻命中的视图并把参数交给 `view_runner`，自身不存图 |
+| `modules/admin/policy_routes.py` | 个人中心策略管理 API：`/admin/api/my/policies`（CRUD，`?width=&height=` 精确筛尺寸）、`/admin/api/my/policy-options`（按宽高取可选视图）、`/admin/api/my/policies/{id}/resolve`（时刻预览，只解析不渲染不扣额度） |
+| `modules/device/thumbs.py` | 设备屏幕缩略图：`<db目录>/device_thumbs/<account_id>/device-<id>.webp` 写入 / 读取 / 删除，最长边 320 WebP q80，失败只记日志不向上抛 |
+| `modules/device/image_cache.py` | 设备图片来源目录布局与容量治理：`device_last/<account_id>/` 与 `device_thumbs/<account_id>/`；旧版平铺文件归位、已解绑设备的孤儿清理、超过 `DEVICE_IMAGE_CACHE_MAX_MB` 时按最久未更新整台淘汰（连带缩略图与库里的 `last_image_path`） |
 
 约定：所有包的 `__init__.py` 保持为空，实现放在具名子模块中（如 `database/accounts.py`、`auth/auth.py`、`cache/cache.py`），导入时写完整子模块路径。
 
 依赖只有两个文件，判据只有一句「Vercel 上用不用得到」：`requirements.txt`（**Vercel 最小集**，`@vercel/python` 只装这一个：`fastapi` / `httpx` / `Pillow` / `beautifulsoup4` / `qrcode` / `lunar-python`）与 `requirements-local.txt`（本地 / 自托管 / 多实例，以 `-r requirements.txt` 起头，再加 `cachetools`、`uvicorn[standard]`、`PyJWT` 与可选的多实例 `redis`）。用不到就不许进 `requirements.txt`，否则会被打进函数包、白白撑大体积并拖慢冷启动。可选依赖必须可缺席（导入失败能回落）。两个文件的依赖都按当前版本**精确锁定**（`==`）；原先的 `requirements-multi.txt` 已删除，多实例统一用 `requirements-local.txt`。
+
+## 内容策略（聚合路由）
+
+把「某个时段显示哪个视图、用什么公共参数」存成一条**策略**，对外只暴露一个地址 `GET /{用户名}/{策略slug}`。它本质上是**薄转发**：路由本身不存图、不做调度循环，每次请求现算「此刻命中哪条规则 → 对应哪个视图」，然后把参数交给视图渲染管线（`modules/generate_views/view_runner.py`）出图，相当于用一条 URL 聚合了很多个小的视图路由。
+
+- **鉴权与普通内容路由同一口径**（未配对设备 / 无 key 的 URL 用不了）：浏览器或带 `evkey` 的请求走 query `?evkey=` 或请求头，已登录面板会话也行；配对后的真实设备走设备令牌（免 evkey）。管理员看不到别人的策略，策略 URL 只属于账号本人。
+- **数据模型**（`policies` 表，schema 69 起）：`slug`（`^[A-Za-z0-9_-]{1,32}$`，账号内不区分大小写唯一）、`name`、`width` / `height`（1..4096）、`timezone`、`defaults`（`rotate` / `invert` / `cmode` / `format` 公共参数）、`rules[]` 与 `fallback`。每条规则：`day_type` ∈ `all` / `weekday` / `weekend` / `dates`（`dates` ≤ 64 个 `YYYY-MM-DD`）+ `start`–`end`（`HH:MM`，不相等，`start > end` 表示跨夜）+ 目标视图（插件 · 路由 · 尺寸 · 参数）。至少一条规则或一个兜底；每账号最多 50 条策略。
+- **不做中国节假日 / 调休表**：`weekday` / `weekend` 只按星期几判定（避免维护一张永远对不齐的假期表），需要单日例外用 `dates` 规则。
+- **参数优先级**：策略存储的公共参数 → 规则里显式写的参数 → URL 上仅可覆写的保留参数（`format` / `rotate` / `invert` / `cmode`，如 `?format=png&evkey=...`）。非保留的 URL 参数不参与合成，避免外链随手改出策略作者没预期的画面。
+- **设备端的「策略」渲染项**：我的设备 → 刷新 → **渲染项类型：视图 / 策略**。选「策略」时只列出与本设备宽高完全一致且启用的策略；策略任务**独占**（建它时清空该设备已有的视图渲染项，`carousel_index` 归零）；设备下次唤醒按 `sleep` 截断到策略的 `next_switch_at`（最小 1 秒），到切换点自己回来换图。切回「视图」保存时由前端先删掉那条策略任务再重建视图渲染项。
+- **个人中心「内容策略」tab**：策略列表（尺寸 / 规则数 / 是否含兜底 / 可复制地址）、策略编辑弹窗（宽高、时区、公共参数、规则、兜底、时刻预览）、删除确认。时刻预览只调 `/resolve`，不渲染、不扣额度，返回此刻命中的规则 / 目标视图 / 合成参数 / 下次切换时间。
+- **与定时预渲染的分工**：策略解决「不同时段换不同视图」，预渲染解决「同一视图重复请求直接发文件」；策略命中的视图若正好被预渲染任务缓存，照常命中缓存（渲染入口同一条管线）。
+- **Serverless 不涉及**：策略全部落在本地完整版（`run.py`）的数据库与管理面板；Vercel 侧没有面板路由，策略路由不注册。
+
+## 无设备体验（个人中心的虚拟设备）
+
+面向「还没买设备 / 设备不在身边，先看看效果」的场景：个人中心新增「无设备体验」tab，在**浏览器里**模拟一台电子纸设备。全程不写 `devices` 表、不占设备名额；只有点开本 tab（以及之后的刷新）才会请求后端，页面初次加载停在其它 tab 时不发任何请求。
+
+- **屏幕定义**：宽、高（1..4096）、标准尺寸预设（取框架 `SIZES`）、屏幕颜色（设备上报的调色板）、刷新动画档位与时长；名称、颜色降级（`palette_override`）、反色、启用、排期、渲染项 / 策略都在「设备设置」弹窗里配。状态存浏览器 `localStorage`（键 `ev.virtual.device.v1`）。
+- **本地排期**：与真机一样由 `enabled` + `schedule_type`（间隔 / 每日时刻）驱动一个浏览器计时器；只在本 tab 可见、页面在前台时走表，切走即停。停用后刷新按钮禁用、计时器不启动。排期只是本地模拟，不写库、不影响真实设备。
+- **配置复用设备弹窗**：`openDeviceModal(id, virt)` 接受一个 `virt={device, opts, pols, onSave}`，虚拟设备对象字段口径与 `GET /admin/api/my/devices/{id}` 完全一致，弹窗里的基础 / 刷新（视图渲染项、策略）/ 参数表单与真实设备**同一套**——只是没有共享页签与解绑按钮，副标题显示「模拟设备」，保存时不 PUT 而是交给 `onSave` 写回浏览器。选项走 `GET /admin/api/my/device-options?width=&height=`（无 `device_id` 时按传入宽高过滤，回包 `plugins` / `limits` 与真实设备同构，`limits.sizes` 供尺寸预设）。
+- **改尺寸先确认**：渲染项与策略按屏幕尺寸筛选，改尺寸会清空已配的渲染项（`uiConfirm` 明确确认后才动手），并清掉本地画面。
+- **刷新走设备同款 array 位流**：点「刷新屏幕」发 `POST /admin/api/my/virtual/render`（`modules/admin/virtual_routes.py`），请求体 = 虚拟屏幕（`width` / `height` / `palette` / `palette_override` / `invert` / `timezone`）+ 选中的视图渲染项（`kind:'view', task:{plugin_name, route_path, size, params}`）或策略（`kind:'policy', policy_id`）。后台处理：
+  - **视图渲染项三重校验**：复用设备渲染项的 `admin.device_routes._validate_task`——插件可达 → 路由真实存在且 `kind='view'`、尺寸适配虚拟屏宽高（含 90° 旋转归一化）→ 参数符合插件 schema。`kind` 只在路由通过校验后才由路径推导，客户端传什么都不会被直接采信；策略目标同样复核路由与尺寸。
+  - **输出格式**由**生效调色板**推导成数组格式族（有 `palette_override` 用降级值，否则用设备上报值，与设备档案的 `format` 同口径），随后走 `save_image(..., device=True)`——数组格式族对设备请求一律放行，输出格式黑名单与用户组 `format_*` 权限只约束 URL 请求；`ensure_render_access` 照常复核插件 / 路由 / 参数权限，`consume_account_quota` 计额度（超额 429 原样透传）。
+  - 响应体是裸位流，解码元数据在 `X-Image-{Format,Palette,Bits,Width,Height,Invert}`（`Palette` 是生效值），命中目标在 `X-Target-{Plugin,Route,Size,Now,Next-Switch}`；前端不拼内容 URL、不用 EVKEY、不要 PNG（登录态鉴权，虚拟设备没有 `X-Device-Token`）。
+  - 长度校验失败回 `virtual.err_decode_bytes`；轮播游标**取图成功后**才推进，失败时下次还取同一项（与设备端一致）；改尺寸 / 重置 / 重存配置会中止在飞请求，旧响应不再上屏。
+- **刷新过程模拟（整段原样移植自 Lab，不重写）**：
+  - `js/virtual.dither.js` ← Lab `web/dither.js` 整份逐字节拷贝（`window.EVDither`：`PALETTES / INK_DISPLAY / displayColor / displayPalette / parseArrayText …`）。
+  - `js/virtual.tile.js` ← Lab `web/app.js` 的切片：顶部工具与屏幕配色（3–36 行）、纸色（394、649–654、682–685 行）、`clearThumb` + 全刷波形全套（1537–2124 行：`WAVE_*` 常量、`waveSpeedFactor / waveTiming / colorTiming / paletteTintColors / tintInk / ensureWave / waveBaseNodes / buildNegative / stopNegative / startNegative / tilePaper / captureTileSnap / svgBitmap / buildColorLayers / stopColorLayers / startColorWave / WASH_START / startContentRamp / startContentFade / stopContentFade / applyPendingClear / cancelPendingClear / startWave / endWave / playWave / powerWave / pumpWaves`）、`flashTileOnce`（2165–2201 行）、`drawArray`（4555–4611 行）。只删掉设备墙专属的 `blinkAll`；IIFE 里补了 `privacyMode / SCREEN_NS / clearScreen` 三个桩，以及末尾的薄壳 `createVirtualTile`（DOM 与 tile 初始字段照 Lab `createTile`，880–937 行）和 `window.EVVirtualTile` 入口（`showArray / play / flash / cancel / clear / hasPicture / drawArray / setMode / setSpeed / refreshReduce`）。`play` 就是 Lab 的 `playWave`（换图后淡入、有间隔与队列闸门），`flash` 是 Lab 的 `flashTileOnce`（只给「重播」用）。
+  - `css/virtual.tile.css` ← Lab `web/app.css` 第 1399–1642 行整段（`.tile-stage` / `.tile-bezel` / `.tile-colorize` / `.tile-wash` / `.tile-wave` / `wave-*` 关键帧 / `.tile-off` / `.tile-empty`），类名与关键帧一行不改；虚拟屏就是这块 `.tile-bezel`（`#vt-bezel`），尺寸 / 纸色（`--screen-paper:#fbfbf7`）/ 圆角（`--screen-radius:5px`）由 `account.virtual.css` 的 `.vt-stage .tile-bezel` 覆盖，并补一条 `.vt-stage .tile-bezel [hidden]{display:none !important}`（等价 Lab 的全局 `[hidden]` 规则，但不波及管理面板其它地方）。
+  - 落屏流程同 Lab `loadThumbNow` 的 array 分支：`arrayBuffer` → 读 `X-Image-*` 组 `decode{width, height, bits, palette, row_bytes}` → 校验长度 `ceil(w*bits/8)*h` → `drawArray` 按位流原始分辨率 1:1 画进 `<canvas>`（码 0 透明露纸色，其余映射 `INK_DISPLAY` 落屏色，显示缩放交给 CSS）→ `playWave` 演全刷淡入（黑白清场 + 负像 + 彩色场逐层染回 + 纸色薄雾显影）。档位同 Lab：**刷新动画** 真实刷新 / 简单刷新 / 无刷新，**动画时长** 快速 / 普通（×1.8）/ 实际（×2.4），`prefers-reduced-motion` 下不播。另有「重播」（`flashTileOnce` 重演一次刷新）、「清屏」（只擦屏幕，保留配置）与「重置」（清配置与本地画面）。
+  - 信息行分两行：上次刷新 + 耗时（取图 + 解码上屏，不含动画）、命中视图 / 策略与此刻出图 / 下次切换；刷新后读 `GET /admin/api/my/quota` 显示已用额度。
+- **改动范围**：前端是 `modules/admin_ui/{html/account.cards.html, js/account.virtual.js, js/virtual.tile.js, js/virtual.dither.js, css/account.virtual.css, css/virtual.tile.css}`，按 `templates.py` → `assemble.py` / `shared_ui.py` 的顺序 `dither → tile → account.virtual` 装配进 `{{ACCOUNT_JS}}` / `{{ACCOUNT_CSS}}`；后端新增 `modules/admin/virtual_routes.py` 并注册进 `modules/admin_routes.py`，渲染项校验复用 `modules/admin/device_routes.py` 的 `_validate_task`。均属本地完整版后台面板，不涉及 Serverless。
+
+## 设备屏幕缩略图
+
+设备最近一次取到的图会顺手存一份小缩略图，个人中心的设备卡片直接显示「设备上现在是什么样」。
+
+- **磁盘存图、库里只存版本**：`<db目录>/device_thumbs/<account_id>/device-<id>.webp`，最长边 320、WebP q80（RGB）。`devices` 表不加 BLOB，只由既有 `last_image_path` / `last_image_etag` 序列化出 `thumb_version`（`last_image_etag` 去引号后取前 16 位）——不会随设备数量增长给数据库带来大字段压力。
+- **写入点**：设备面 `_persist_last_image` 落盘最近图时同步写缩略图；删设备时连同缩略图文件一起删。写失败只记日志，不影响设备取图。
+- **按账号分层 + 容量上限**：回退图与缩略图都放在以 `account_id` 命名的子目录里（账号改名不影响，设备转移后自动落到新目录）。`device_last/` 与 `device_thumbs/` 的总占用超过 `DEVICE_IMAGE_CACHE_MAX_MB`（默认 512MB，0=不限）时，`image_cache.sweep()` 按文件最后修改时间从最旧的设备开始整台淘汰，并清空库里的 `last_image_path`；旧版平铺文件会在首轮整理时归位，已解绑设备的残留一并清掉。
+- **接口**：`GET /admin/api/my/devices/{id}/thumb?v=<thumb_version>`，权限与设备编辑面一致（被共享的设备也能看）。带 `ETag: "t-<version>"`，浏览器二次请求 `If-None-Match` 命中回 304；`Cache-Control: private, max-age=300, must-revalidate`；文件缺失但 `last_image_path` 还在时**懒生成**补一份；从未有过图的设备回 404（`account.dev_thumb_none`）。
+- **卡片不白请求**：`thumb_version` 为空时只显示虚线占位，不发请求；加载失败（`error` 捕获）退化为占位图。
 
 ## 测试
 
@@ -190,7 +241,11 @@ python -B -m unittest discover -s .trae/tests
 - **配置导入 / 导出**（面板「设置」页）：导出为可读 JSON（全局配置项 + 插件配置项 + 各用户组限额 / 配额），可跨实例搬配置、可 diff；导入时校验包结构、只接受本系统认识的配置项，不认识的项与取值非法的项会跳过或拒绝并给出摘要，不会整包失败。与「备份」的分工：备份是整库快照用于回滚，配置导出只含配置、用于迁移与比对。
 - **面板可用性**：用户组 / 账号列表带即时搜索框，请求日志可按账号筛选（并显示账号名，CSV 导出跟随筛选），取值固定的配置项（输出格式、格式黑名单、默认旋转角、TIFF 压缩方式）直接给下拉 / 复选候选而不必手打（下拉改成 `onchange` 提交，点开列表时不会误触发保存、来得及选）；下拉与复选框统一成面板自绘的扁平风格（近黑填充），弹窗里堆叠的表单项宽度一致；弹窗带 `role="dialog"` 与焦点陷阱、浮层提示带 `aria-live`，关闭后焦点回到原处。
 - **界面语言**（设置 → 管理面板 → 界面语言）：`auto`（默认，跟随浏览器语言）/ `zh-CN` / `en` 三档，改完即生效、无需重启。已全量迁移：面板与用户控制台的全部文案（导航与分页名、按钮、提示与空态、分页条、配置项名称与说明、状态圆点图例）、登录 / 注册 / 找回密码 / 首次改密页，以及接口返回的提示信息都随之切换；界面里不再有硬编码中文，新增文案一律加进 `modules/i18n/` 的两份词条表。
-- **接口清单**（面板「测试」页，`GET /admin/api/api-docs`）：自研页面，替代 prod 下被鉴权挡死的 `/docs`，列出全部路由（含插件视图/JSON 路由）、方法与是否需要 evkey。
+- **接口清单**（面板「测试」页，`GET /admin/api/api-docs`）：列出全部路由（含插件视图/JSON 路由）、方法与是否需要 evkey；站内文档站位于 `/docs`（项目文档与当前运行插件的 README 静态聚合，Vercel 侧在构建期生成静态页）。
 - **多实例横向扩展**：配置 `REDIS_URL` 后，限流计数、登录防撞库、单例租约与内存态失效广播改走 Redis（`modules/shared/`），可跑多个实例；Redis 不可用会自动回落进程内存并置降级标志（`/metrics` 与面板可见），服务照常出图。**内存态不跨实例**（并发信号量、字体缓存、预渲染内存成品缓存各算各的），且多实例时 SQLite 库文件必须在同一台机器上（禁止网络文件系统）。
 - **部署交付件**：仓库 `deploy/` 目录提供 `Dockerfile`、`docker-compose.yml`、`einkviews.service`（systemd）、`nginx.conf` 与 `Caddyfile`，直接拿去部署即可，详见 [`.trae/wiki/部署.md`](.trae/wiki/部署.md)。
 - 可直接部署到 Vercel
+- **内容策略（聚合路由）**：个人中心「内容策略」tab 配置「时段规则 + 公共参数」，对外只给一条 `/{用户名}/{策略slug}`（薄转发，不存图）；URL 可直接带 `?evkey=` GET，也可在设备「刷新 → 渲染项类型：策略」里按尺寸筛选后挂给设备（独占渲染项、sleep 截断到切换点）。详见上文「内容策略（聚合路由）」。
+- **无设备体验**：个人中心「无设备体验」tab 在浏览器里模拟一台电子纸设备（自定义尺寸 / 调色板 / 渲染项 / 策略），复用设备设置弹窗，刷新走 `POST /admin/api/my/virtual/render` 取设备同款 array 位流并计入额度（屏幕渲染与全刷波形整段原样移植自 einkViews Lab）；不写数据库、不占设备名额。详见上文「无设备体验」。
+- **设备屏幕缩略图**：设备每次取图顺手生成最长边 320 的 WebP 缩略图存磁盘，设备卡片直接显示最近画面（ETag / 304、可懒生成），数据库只存版本号。详见上文「设备屏幕缩略图」。
+- 配套的 `einkViews Lab`（本地可视化页面编辑器）已冻结为**纯本地工具**：用于在浏览器里拼页面、导出 JSON 交给 AI 生成真实插件，不再随主仓库演进；主仓库新增的能力（策略模式等）不需要它配合

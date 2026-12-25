@@ -296,16 +296,16 @@ async def admin_runtime(request: Request):
             return {'available': False, 'size_bytes': 0, 'schema': None}
     info['db'] = await asyncio.to_thread(_db_bits)
 
-    # 更新：git 检查会走网络（fetch），只在打开关于页时做一次，不做轮询
-    from modules.updater import project_root, check_update, update_settings
+    # 更新：只读上次检查结果。`check_update` 会跑一次 `git fetch`（实测 1.9s，无网络时
+    # 几十秒），放在「打开关于页」这条路径上等于每次都卡一个网络往返；
+    # 实时检查由用户点「检查更新」触发（/api/update/check），结果顺带写进这份缓存。
+    from modules.updater import project_root, cached_check_update, update_settings
     root = project_root()
     settings = update_settings()
     info['update'] = {'settings': settings}
-    try:
-        info['update']['check'] = await asyncio.to_thread(
-            check_update, root, remote=settings['remote'], branch=settings['branch'])
-    except Exception as exc:
-        info['update']['check'] = {'reason': 'error', 'detail': str(exc)}
+    cached = cached_check_update(root, settings['remote'], settings['branch'])
+    if cached is not None:
+        info['update']['check'] = cached
     return JSONResponse(info)
 
 

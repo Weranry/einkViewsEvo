@@ -14,6 +14,7 @@ import datetime
 import hashlib
 import hmac
 import json
+import os
 import random
 import secrets
 
@@ -47,7 +48,7 @@ def _derived_format(palette, fallback='array'):
 # 渲染项里允许被写回的列，同一套白名单思路：`device_id` 不许顺手改（搬走渲染项等于
 # 越权），归属只能靠外键跟着设备走。
 _TASK_UPDATABLE = {'name', 'plugin_name', 'route_path', 'route_kind', 'size',
-                   'params_json', 'cache_key', 'sort_order', 'enabled'}
+                   'policy_id', 'params_json', 'cache_key', 'sort_order', 'enabled'}
 
 
 def _dumps(value):
@@ -203,13 +204,48 @@ def list_account_devices_overview():
     return out
 
 
+def _purge_last_images(device_id, path):
+    """删掉该设备的最近图文件（含旧扩展名、旧账号目录残留）
+
+    最近图按 `device_last/<account_id>/device-<id>.<ext>` 落盘，扩展名随输出格式变化、
+    账号随设备转移变化：只删库里记的那一个会留下孤儿文件。旧版平铺的位置一并扫。
+    """
+    import glob
+    from modules.device import image_cache
+    base = image_cache.media_base()
+    patterns = [
+        os.path.join(base, 'device_last', f'device-{int(device_id)}.*'),
+        os.path.join(base, 'device_last', '*', f'device-{int(device_id)}.*'),
+    ]
+    if path:
+        patterns.append(path)
+    for pattern in patterns:
+        for candidate in glob.glob(pattern):
+            try:
+                os.remove(candidate)
+            except OSError:
+                pass
+
+
 def delete_device(device_id):
     """解除配对：连带删掉渲染项与配对会话（遥测历史由外键级联清理）"""
     if not device_id:
         return
+    row = _exec('SELECT id, account_id, last_image_path FROM devices WHERE id = ?',
+                (device_id,), fetch_one=True) or {}
     _exec('DELETE FROM device_tasks WHERE device_id = ?', (device_id,), commit=True)
     _exec('DELETE FROM device_pairings WHERE device_id = ?', (device_id,), commit=True)
     _exec('DELETE FROM devices WHERE id = ?', (device_id,), commit=True)
+    # 缩略图与最近图都是文件不是表数据：删设备时顺手清掉，不然两个目录会一直留孤儿文件
+    try:
+        from modules.device import thumbs
+        thumbs.remove_thumb(device_id, row.get('account_id'))
+    except Exception:
+        pass
+    try:
+        _purge_last_images(device_id, row.get('last_image_path') or '')
+    except Exception:
+        pass
 
 
 # ======================== 设备共享 ========================
@@ -779,6 +815,37 @@ def set_device_last_image(device_id, path, etag, mime, name):
         (path or '', etag or '', mime or '', name or '', device_id), commit=True)
 
 
+def list_media_devices():
+    """图片缓存整理用：设备 id / 归属账号 / 最近图路径（只读，不经过设备详情组装）"""
+    return _exec('SELECT id, account_id, last_image_path FROM devices', fetch_all=True) or []
+
+
+def set_last_image_paths(paths):
+    """批量改写最近图路径（整理线程归位 / 认领孤儿文件时用，不碰 ETag 与 MIME）"""
+    pairs = []
+    for device_id, path in (paths or {}).items():
+        try:
+            pairs.append(('UPDATE devices SET last_image_path = ? WHERE id = ?',
+                          (str(path or ''), int(device_id))))
+        except (TypeError, ValueError):
+            continue
+    if pairs:
+        _exec_many(pairs)
+
+
+def clear_last_image_paths(device_ids):
+    """容量淘汰后清空最近图记录：文件已经删了，库里不能再指向不存在的回退图"""
+    pairs = []
+    for device_id in device_ids or ():
+        try:
+            pairs.append(("UPDATE devices SET last_image_path = '' WHERE id = ?",
+                          (int(device_id),)))
+        except (TypeError, ValueError):
+            continue
+    if pairs:
+        _exec_many(pairs)
+
+
 def get_idempotent_response(idem_key, scope, ttl_seconds=86400):
     """取一条未过期的幂等响应；没有/过期返回 None。
 
@@ -848,12 +915,13 @@ def mark_device_offline_alerted(device_id):
 
 
 def create_device_task(device_id, plugin_name, route_path, name='', route_kind='view',
-                       size='', params=None, cache_key='', sort_order=0, enabled=1):
+                       size='', params=None, cache_key='', sort_order=0, enabled=1, policy_id=0):
+    # policy_id 追加在末尾：既有调用方（管理端 / MCP）都是位置传参，不能插在中间打乱顺序
     return _exec(
         'INSERT INTO device_tasks (device_id, name, plugin_name, route_path, route_kind,'
-        ' size, params_json, cache_key, sort_order, enabled)'
-        ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        (device_id, name, plugin_name, route_path, route_kind, size,
+        ' policy_id, size, params_json, cache_key, sort_order, enabled)'
+        ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        (device_id, name, plugin_name, route_path, route_kind, int(policy_id or 0), size,
          _dumps(params or {}), cache_key, int(sort_order or 0), 1 if enabled else 0),
         commit=True,
     )

@@ -433,6 +433,24 @@ def start_flush_thread(app):
                 except Exception:
                     pass
                 try:
+                    # 设备回退图 / 缩略图：旧版平铺文件归位到账号子目录、已解绑设备的
+                    # 残留清掉、总量超过 DEVICE_IMAGE_CACHE_MAX_MB 时按最旧淘汰。
+                    # 内部按小时节流，不必每轮扫两个目录
+                    from modules.device import image_cache
+                    image_cache.maybe_sweep(
+                        getattr(config, 'DEVICE_IMAGE_CACHE_MAX_MB', 0))
+                except Exception:
+                    pass
+                try:
+                    # 账号用量（账号×插件×天）与站内通知同样只增不减：按保留天数回收，
+                    # 0 = 不清理。放在 leader 里执行，多实例下不会重复删。
+                    from modules.database.stats import prune_account_stats
+                    prune_account_stats(getattr(config, 'ACCOUNT_STATS_RETENTION_DAYS', 0))
+                    from modules.database.notifications import prune_notifications
+                    prune_notifications(getattr(config, 'NOTIFICATION_RETENTION_DAYS', 0))
+                except Exception:
+                    pass
+                try:
                     from modules.prerender import store as prerender_store
                     prerender_store.trim_cache(
                         config.PRERENDER_CACHE_MAX_ROWS, config.PRERENDER_CACHE_MAX_MB)

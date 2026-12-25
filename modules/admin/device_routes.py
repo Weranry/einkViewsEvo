@@ -9,9 +9,10 @@
 """
 import asyncio
 import json
+import os
 
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 import config
 from modules.admin.common import _body, _int_field, _parse_id
@@ -48,7 +49,8 @@ def _limits():
     全部从权威处现取（config / image_output / canvas_factory），不在前端另抄一份字面量
     ——注册表加一种格式而那边还在拒绝，是这类候选列表最典型的走偏方式。
     """
-    from modules.generate_views.canvas_factory import PALETTES
+    from modules.generate_views.canvas_factory import (
+        PALETTES, palette_specs_payload, sizes_payload)
     from modules.generate_views.array_formats import array_formats, format_for_palette
     palettes = sorted(PALETTES)
     return {
@@ -62,6 +64,10 @@ def _limits():
         'palettes': palettes,
         'palette_formats': {p: format_for_palette(p) for p in palettes},
         'palette_colors': {p: len(PALETTES[p]) // 3 for p in palettes},
+        # 调色板目录（颜色 / 数组格式 / 显示降级色）：前端色块与无设备体验共用，和 PALETTES 同源
+        'palette_specs': palette_specs_payload(),
+        # 标准屏幕尺寸：无设备体验的虚拟屏幕用它做尺寸预设（真实设备只用上报的宽高，不读这项）
+        'sizes': sizes_payload(),
     }
 
 
@@ -148,56 +154,24 @@ def _device_size_key(device):
     由 `_route_fits` 在路由上匹配，不在这里按设备推导——否则每台自定义尺寸
     设备都要先扫一遍全部插件的视图。
     """
-    from modules.generate_views.canvas_factory import SIZES
+    from modules.plugins.size_fit import size_key_for
     width, height = _device_dims(device)
-    if width <= 0 or height <= 0:
-        return ''
-    for key, dims in SIZES.items():
-        if tuple(dims) == (width, height):
-            return key
-    return ''
+    return size_key_for(width, height)
 
 
 def _route_fits(route, width, height):
     """这条路由能挂到该设备上的尺寸 → `[(尺寸键, 基础旋转角)]`，空列表 = 一个都不匹配。
 
-    标准尺寸查框架 `SIZES`，插件自定义尺寸取视图模块声明的宽高（`scan_plugin_routes`
-    随路由带出 `size_dims`）。设备 W×H 同时接受 W×H 与 H×W 的视图：
-    后者渲染出来是横向的，必须再转 90° 才能落进设备坐标系，所以基础旋转角是 90。
+    匹配规则只在 `modules.plugins.size_fit` 写一份（设备渲染项与内容策略共用）。
     """
-    from modules.generate_views.canvas_factory import SIZES
-    declared = route.get('size_dims') or {}
-    fits = []
-    for size in route.get('sizes') or []:
-        # 标准键以框架 SIZES 为准，只有非标准键才看视图模块的声明
-        dims = SIZES.get(size) or declared.get(size)
-        if not dims:
-            continue
-        dims = tuple(dims)
-        if dims == (width, height):
-            fits.append((size, 0))
-        elif dims == (height, width):
-            fits.append((size, 90))
-    return fits
+    from modules.plugins.size_fit import route_fits
+    return route_fits(route, width, height)
 
 
 def _rotate_for_fit(value, base):
-    """基础旋转角 + 是否翻转 → 规范化 rotate 参数；非法组合抛 ParamError。
-
-    base=0（宽高一致）只接受「不转」或 180°；base=90（宽高对调）只接受 90° 或 270°。
-    不这样卡的话，前端传错或旧脚本传 `rotate=90` 会得到一张宽高对不上的图。
-    """
-    from modules.errors.errors import ParamError
-    value = str(value or '').strip()
-    if base == 0:
-        if value in ('', 'h'):
-            return value
-    elif base == 90:
-        if value in ('', 'cc'):
-            return 'cc'
-        if value == 'c':
-            return 'c'
-    raise ParamError('api.err_rotate')
+    """基础旋转角 + 是否翻转 → 规范化 rotate 参数；非法组合抛 ParamError（规则同 size_fit）"""
+    from modules.plugins.size_fit import rotate_for_fit
+    return rotate_for_fit(value, base)
 
 
 def _device_summary(device, task_count=0):
@@ -237,6 +211,9 @@ def _device_summary(device, task_count=0):
         # 已认领但设备还没来换过令牌：面板据此显示「等待设备上线」
         'paired': bool(device.get('token_hash')),
         'task_count': int(task_count or 0),
+        # 设备屏幕缩略图版本：取最近成功图 ETag 的前 16 位（图一变版本就变，卡片据此换 `?v=` 防缓存）；
+        # 空串 = 设备还没成功取过图，卡片显示占位框不发请求
+        'thumb_version': str(device.get('last_image_etag') or '').strip('"')[:16],
         # 共享：owner=False 表示这台是别人共享进来的，shared_by_name 即共享者名。
         # 只在设备详情里展示，卡片上不显示（列表接口照样带出来，由前端决定用不用）。
         'owner': True if device.get('owner') is None else bool(device.get('owner')),
@@ -253,6 +230,8 @@ def _task_summary(task, device=None):
         'route_path': task.get('route_path') or '',
         'route_kind': task.get('route_kind') or 'view',
         'size': task.get('size') or '',
+        # 策略渲染项（route_kind='policy'）指向的 policies.id；普通视图渲染项为 0
+        'policy_id': int(task.get('policy_id') or 0),
         'params': store.load_task_params(task),
         'enabled': bool(task.get('enabled')),
         'sort_order': int(task.get('sort_order') or 0),
@@ -471,55 +450,28 @@ async def my_device_options(request: Request):
             'size_unsupported': True,
         })
 
+    # 无设备体验（个人中心虚拟设备）：没有 device_id，但前端会传自定义屏幕的宽高，
+    # 走同一套尺寸过滤与回包口径，设置弹窗里的渲染项选择与真实设备完全一致
+    if device is None:
+        width = max(0, min(_int_field(request.query_params, 'width', 0), _MAX_DIMENSION))
+        height = max(0, min(_int_field(request.query_params, 'height', 0), _MAX_DIMENSION))
+        if width > 0 and height > 0:
+            from modules.plugins.size_fit import size_key_for
+            size_key = size_key_for(width, height)
+        else:
+            width = height = 0
+
     group_id = user.get('group_id')
-    from modules.database.access import check_user_plugin_access, check_user_route_access
-    from modules.plugins.plugin_loader import get_view_args_schema
-    # 插件清单取自启动时的扫描结果（与面板插件页同一个数据源），再按用户组权限过滤
-    plugins = (getattr(request.app.state, 'plugin_result', {}) or {}).get('plugins', [])
-    items = []
-    matched_size = ''
-    for plugin in plugins:
-        name = plugin.get('name')
-        if not name:
-            continue
-        # 权限只影响「列不列出来」；尺寸匹配要先算，否则会被误判成「设备尺寸不支持」
-        has_plugin_access = check_user_plugin_access(group_id, name)
-        routes = []
-        for route in await asyncio.to_thread(scan_plugin_routes, name):
-            # 设备渲染项只支持视图（`/device/image` 明确拒绝非 view 类型），
-            # 这里就把 json / page 路由滤掉，免得前端列出一堆选了必然 400 的选项
-            if route['kind'] != 'view' or not route['sizes']:
-                continue
-            if device is not None:
-                # 本尺寸与对调尺寸都算可用（渲染后转 90°）；命中的尺寸全部回给前端，
-                # 由用户在「渲染项」里选横还是竖，再决定要不要翻转 180°。
-                fits = _route_fits(route, width, height)
-                if not fits:
-                    continue
-                # 设备侧展示用的尺寸键优先取「不用转」的那个，取不到才退回对调尺寸
-                exact = next((s for s, r in fits if r == 0), '')
-                matched_size = matched_size or exact or fits[0][0]
-                route = dict(route, sizes=[s for s, _ in fits],
-                             fit_rotates={s: r for s, r in fits})
-            if not has_plugin_access or not check_user_route_access(group_id, route['path']):
-                continue
-            routes.append(route)
-        if not routes:
-            continue
-        schema = await asyncio.to_thread(get_view_args_schema, name, resolve_plugin_dir(name))
-        items.append({
-            'name': name,
-            'description': plugin.get('description', '') or '',
-            'schema': schema,
-            'routes': routes,
-        })
-    # 尺寸键只做展示与前端缓存键：标准尺寸优先，自定义尺寸取第一条命中的路由尺寸
-    payload = {'plugins': items, 'limits': _limits(), 'device_size': size_key or matched_size}
-    if device is not None:
-        payload['device_width'] = int(device.get('width') or 0)
-        payload['device_height'] = int(device.get('height') or 0)
+    from modules.policy import service as policy_service
+    # 视图选项（按屏幕宽高 + 用户组权限过滤）与内容策略编辑器共用 `build_view_options`
+    options = await policy_service.build_view_options(request.app, group_id, width, height)
+    payload = {'plugins': options['plugins'], 'limits': _limits(),
+               'device_size': size_key or options['matched_size']}
+    if device is not None or (width > 0 and height > 0):
+        payload['device_width'] = int(width)
+        payload['device_height'] = int(height)
         # 没有任何路由实现这个像素尺寸时才提示「不支持」；只是没权限不算
-        payload['size_unsupported'] = not matched_size
+        payload['size_unsupported'] = options['size_unsupported']
     return JSONResponse(payload)
 
 
@@ -530,6 +482,64 @@ async def get_my_device(device_id: str, request: Request):
     if err:
         return err
     return JSONResponse(await _detail_payload(device))
+
+
+def _if_none_match(request, etag):
+    """If-None-Match 弱校验（与设备面 `_etag_matches` 同口径，这里独立一份免得跨面依赖）"""
+    header = (request.headers.get('If-None-Match') or '').strip()
+    if not header or not etag:
+        return False
+    if header == '*':
+        return True
+    for item in header.split(','):
+        candidate = item.strip()
+        if candidate.startswith('W/'):
+            candidate = candidate[2:].strip()
+        if candidate == etag:
+            return True
+    return False
+
+
+@router.get('/api/my/devices/{device_id}/thumb')
+async def get_my_device_thumb(device_id: str, request: Request):
+    """设备屏幕缩略图（最近一张成功图缩小后的 WebP），给设备卡片展示「屏幕现在显示什么」。
+
+    权限同设备详情（属主与被共享者都能看）。版本号取最近成功图 ETag 前 16 位：
+    缩略图文件缺失时从 `last_image_path` 懒生成一次（老设备补图）；一次图都没出过 → 404。
+    """
+    user, device, err = await _editable_device(request, device_id)
+    if err:
+        return err
+    version = str(device.get('last_image_etag') or '').strip('"')[:16]
+    if not version:
+        return error_response(t_req(request, 'account.dev_thumb_none'), 404)
+    etag = '"t-' + version + '"'
+    headers = {
+        'ETag': etag,
+        'Cache-Control': 'private, max-age=300, must-revalidate',
+    }
+    if _if_none_match(request, etag):
+        return Response(status_code=304, headers=headers)
+    from modules.device import thumbs
+    data = await asyncio.to_thread(thumbs.read_thumb, device['id'], device.get('account_id'))
+    if data is None:
+        path = str(device.get('last_image_path') or '')
+        if path and await asyncio.to_thread(os.path.isfile, path):
+            try:
+                with open(path, 'rb') as fh:
+                    body = await asyncio.to_thread(fh.read)
+            except OSError as exc:
+                from modules.utils import plog
+                plog.exception(f'设备缩略图懒生成读取最近图片失败: {exc}')
+                body = b''
+            if body:
+                data = await asyncio.to_thread(thumbs.make_thumb_bytes, body) or None
+                if data:
+                    await asyncio.to_thread(
+                        thumbs.write_thumb, device['id'], body, device.get('account_id'))
+    if not data:
+        return error_response(t_req(request, 'account.dev_thumb_none'), 404)
+    return Response(content=data, media_type='image/webp', headers=headers)
 
 
 def _apply_schedule(request, body, fields):
@@ -690,15 +700,57 @@ async def unshare_my_device(device_id: str, account_id: str, request: Request):
                          'message': t_req(request, 'account.dev_share_removed')})
 
 
+async def _create_policy_task(request, body, device, existing):
+    """把设备的一条内容策略渲染项落库（独占：先清空已有渲染项）。
+
+    校验：策略存在且属于设备所属账号（共享设备取属主账号的策略）→ 已启用 →
+    策略屏幕尺寸与设备宽高完全一致。策略任务不参与轮播，取图时按时间规则实时解析。
+    """
+    from modules.policy import store as policy_store
+    policy_id = _parse_id(body.get('policy_id'))
+    policy = await asyncio.to_thread(policy_store.get_policy, policy_id) if policy_id else None
+    if not policy or int(policy.get('account_id') or 0) != int(device.get('account_id') or 0):
+        return error_response(t_req(request, 'policy.err_not_found'), 404)
+    if not policy.get('enabled'):
+        return error_response(t_req(request, 'policy.err_disabled'), 400)
+    width, height = _device_dims(device)
+    if (int(policy.get('width') or 0), int(policy.get('height') or 0)) != (width, height):
+        return error_response(t_req(request, 'account.dev_task_policy_size'), 400)
+    for row in existing:
+        await asyncio.to_thread(store.delete_device_task, row['id'])
+    name = (str(body.get('name') or '').strip()[:64]
+            or policy.get('name') or policy.get('slug') or 'policy')
+    task_id = await asyncio.to_thread(
+        store.create_device_task, device['id'], 'policy', '', name, 'policy',
+        size='', policy_id=policy['id'], params={}, cache_key='', sort_order=1,
+        enabled=1 if _truthy(body.get('enabled', True)) else 0)
+    # 只有这一条任务，游标归零（以后就算切回多视图也从第一张开始）
+    await asyncio.to_thread(store.update_device, device['id'], carousel_index=0)
+    task = await asyncio.to_thread(store.get_device_task, task_id)
+    return JSONResponse({'success': True, 'task': _task_summary(task, device)})
+
+
 @router.post('/api/my/devices/{device_id}/tasks')
 async def create_my_device_task(device_id: str, request: Request):
-    """给设备新增一条渲染项（三重校验见 `_validate_task`）；被共享者同样可加"""
+    """给设备新增一条渲染项（三重校验见 `_validate_task`）；被共享者同样可加。
+
+    两种类型：`view` 普通视图渲染项（可多条轮播）；`policy` 内容策略渲染项
+    （独占整台设备：先清空已有渲染项只留这一条，设备端按策略规则实时解析、不轮播）。
+    """
     user, device, err = await _editable_device(request, device_id)
     if err:
         return err
     body = await _body(request)
     if not isinstance(body, dict):
         return error_response(t_req(request, 'msg.bad_json'), 400)
+    kind = str(body.get('route_kind') or body.get('kind') or 'view').strip().lower()
+    existing = await asyncio.to_thread(store.list_device_tasks, device['id'])
+    if kind == 'policy':
+        return await _create_policy_task(request, body, device, existing)
+    if kind != 'view':
+        return error_response(t_req(request, 'api.err_not_view_item'), 400)
+    if any(str(t.get('route_kind') or 'view') == 'policy' for t in existing):
+        return error_response(t_req(request, 'account.dev_task_policy_exclusive'), 400)
     plugin_name = str(body.get('plugin_name') or '').strip()
     route_path = str(body.get('route_path') or '').strip()
     params = body.get('params')
@@ -745,6 +797,17 @@ async def update_my_device_task(task_id: str, request: Request):
     body = await _body(request)
     if not isinstance(body, dict):
         return error_response(t_req(request, 'msg.bad_json'), 400)
+    if str(task.get('route_kind') or 'view') == 'policy':
+        # 策略渲染项只允许改名称 / 启用；换策略走新建（独占语义：会替换整台设备的渲染项）
+        fields = {}
+        if 'name' in body:
+            fields['name'] = str(body.get('name') or '').strip()[:64]
+        if 'enabled' in body:
+            fields['enabled'] = 1 if _truthy(body.get('enabled')) else 0
+        if fields:
+            await asyncio.to_thread(store.update_device_task, task['id'], **fields)
+        fresh = await asyncio.to_thread(store.get_device_task, task['id'])
+        return JSONResponse({'success': True, 'task': _task_summary(fresh, device)})
     plugin_name = str(body.get('plugin_name') or task.get('plugin_name') or '').strip()
     route_path = str(body.get('route_path') or task.get('route_path') or '').strip()
     params = body.get('params')

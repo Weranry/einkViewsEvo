@@ -55,15 +55,22 @@ def _edge_cache_headers():
     return {'Vercel-CDN-Cache-Control': f'public, max-age={ttl}'}
 
 
-def check_format_allowed(img_format, group_id=None):
-    """格式黑名单 + 用户组 `format_<fmt>` 权限校验。
+def check_format_allowed(img_format, group_id=None, device=False):
+    """格式黑名单 + 用户组 `format_<fmt>` 权限校验（只约束 URL 请求）。
 
     命中预渲染缓存时也必须重跑一遍：图是之前生成的，但组权限可能在那之后被改掉。
 
     别名先归一到正式名（`bwarray` → `array`）再查黑名单与权限键，否则
     「禁了 `format_array` 却能改用 `bwarray` 绕开」。
+
+    `device=True` 表示**设备取图**（`/device/image` 与无设备体验的虚拟设备）：
+    设备只认数组格式族、格式又由上报调色板唯一推导，没得选，所以数组格式族
+    **无论黑名单还是用户组 `format_*` 权限怎么关，一律放行**；黑名单 / 组权限
+    只用来约束 URL（网页 / 外部链接）请求能要哪种格式。
     """
     img_format = canonical_format(img_format)
+    if device and is_array_format(img_format):
+        return
     if img_format in config.IMAGE_FORMAT_BLACKLIST:
         raise ParamError('api.err_format_forbidden', format=img_format.upper())
     if group_id is not None:
@@ -90,6 +97,14 @@ def supported_formats():
     注册表加一种格式、那边还会照旧拒绝。
     """
     return sorted(k for k in _FORMAT_REGISTRY if k != 'jpeg') + array_formats()
+
+
+def format_param_keys():
+    """用户组参数权限可配置的 format_* 键：别名归一到正式名，不重复列出。
+
+    面板按这份清单渲染「允许/禁止某格式」，不在前端另抄格式名。
+    """
+    return sorted({canonical_format(fmt) for fmt in supported_formats()})
 
 
 def build_image_bytes(img, img_format, name_parts):
@@ -123,9 +138,9 @@ def build_response_from_bytes(content, mime, filename, raw_len=None):
     )
 
 
-def save_image(img, img_format, name_parts, group_id=None):
+def save_image(img, img_format, name_parts, group_id=None, device=False):
     img_format = img_format.lower()
-    check_format_allowed(img_format, group_id)
+    check_format_allowed(img_format, group_id, device=device)
     ensure_format_supported(img_format)
     content, mime, filename, raw_len = build_image_bytes(img, img_format, name_parts)
     return build_response_from_bytes(content, mime, filename, raw_len)

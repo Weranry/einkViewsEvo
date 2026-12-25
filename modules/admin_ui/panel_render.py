@@ -20,6 +20,9 @@ from modules.admin_ui.shared_ui import apply_shared_ui
 _MARKER_RE = re.compile(r'\{\{T:([A-Za-z0-9_.]+)\}\}')
 _CALL_RE = re.compile(r"(?<![A-Za-z0-9_])T\('([A-Za-z0-9_.]+)'")
 _LITERAL_RE = re.compile(r"['\"]([a-z][A-Za-z0-9_]*\.[A-Za-z0-9_]+)['\"]")
+# 动态前缀取词：`T('account.palette_' + key)` / `T('user.p_format_' + fmt)`
+# 这类调色板、格式标签由后端目录驱动，键名只剩前缀；按前缀把该语言的整族词条带上
+_DYNAMIC_RE = re.compile(r"(?<![A-Za-z0-9_])T\(\s*['\"]([A-Za-z0-9_.]+)['\"]\s*\+")
 
 # 页面是启动时装配好的常量字符串，键集按内容哈希缓存，免得每次导航重扫三百多 KB
 _page_keys_cache = {}
@@ -33,13 +36,15 @@ _RENDER_CACHE_MAX = 32
 
 def _page_keys(html):
     h = hash(html)
-    keys = _page_keys_cache.get(h)
-    if keys is None:
+    cached = _page_keys_cache.get(h)
+    if cached is None:
         keys = frozenset(
             set(_MARKER_RE.findall(html)) | set(_CALL_RE.findall(html))
             | set(_LITERAL_RE.findall(html)))
-        _page_keys_cache[h] = keys
-    return keys
+        prefixes = frozenset(_DYNAMIC_RE.findall(html))
+        cached = (keys, prefixes)
+        _page_keys_cache[h] = cached
+    return cached
 
 
 # 面板页面一律 no-store：HTML 是**进程启动时装配**的（内联 CSS/JS 与这一版代码一一对应），
@@ -48,7 +53,7 @@ def _page_keys(html):
 _NO_STORE = {'Cache-Control': 'no-store'}
 
 
-def panel_html(html, lang=None, externalize_assets=True):
+def panel_html(html, lang=None, externalize_assets=True, virtual_on=True):
     """所有面板页（含登录/注册/找回密码/首次改密/用户控制台）的统一出口。
 
     取词、共享 UI 注入与语言包的注入都在这里做一次：这几件事都按同一份「当前语言」
@@ -56,17 +61,25 @@ def panel_html(html, lang=None, externalize_assets=True):
 
     `externalize_assets=False` 供静态版 `/explore`（Vercel 边缘直出、没有 Python 服务
     兜底）使用：那一份必须自带样式与脚本，不能指向 `/admin/assets/`。
+
+    `virtual_on` 是「无设备体验」总开关。它影响装配结果（直接决定页面里有没有那个
+    标签页），所以必须进缓存键——否则关掉开关后仍会命中开关打开时缓存的那一份。
     """
-    from modules.i18n.registry import current_lang, json_catalog, translate_html
+    from modules.i18n.registry import catalog_keys, current_lang, json_catalog, translate_html
     lang = lang or current_lang()
-    cache_key = (hash(html), lang, externalize_assets)
+    cache_key = (hash(html), lang, externalize_assets, bool(virtual_on))
     rendered = _render_cache.get(cache_key)
     if rendered is None:
-        # 先注入共享 UI 再取词：ACCOUNT_CARDS 等片段是在 apply_shared_ui 里填进来的，
+        # 先注入共享 UI 再取词：docs 站等共享片段是在 apply_shared_ui 里填进来的，
         # 若先取词，这些片段里的 `{{T:...}}` 就赶不上这一趟，会原样吐给浏览器
-        out = apply_shared_ui(html)
+        out = apply_shared_ui(html, virtual_on=virtual_on)
         # 键集要在 translate_html 之前扫：它会把 `{{T:…}}` 标记就地替换掉，之后就扫不到了
-        keys = _page_keys(out)
+        keys, prefixes = _page_keys(out)
+        if prefixes:
+            all_keys = set(keys)
+            for prefix in prefixes:
+                all_keys.update(k for k in catalog_keys(lang) if k.startswith(prefix))
+            keys = frozenset(all_keys)
         out = translate_html(out, lang)
         out = out.replace('{{LANG}}', lang).replace('{{I18N}}', json_catalog(lang, keys))
         # 取词之后再外链：`T('…')` 调用要留在 HTML 里供 _page_keys 扫描（缓存后不再重扫），

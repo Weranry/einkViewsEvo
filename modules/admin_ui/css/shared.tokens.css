@@ -12,6 +12,21 @@
    别名一律写成 var(--ds-*) 的引用而不是字面量 —— 自定义属性在使用时才求值，.dark 覆盖原始令牌后
    别名自动跟着变，不必在 .dark 里再抄一遍。
    ============================================================ */
+/* ---------- 全站守则：不出现滚动条 ----------
+   能滚，但不画条。顺带一个好处：锁 body 滚动时不会因为滚动条消失而让背景横向跳。 */
+*,
+*::before,
+*::after {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
 :root{
   /* ---------- 背景（Background 1 = 默认背景，Background 2 = 次级背景） ---------- */
   --ds-background-100:#fff;

@@ -25,14 +25,20 @@ _ADMIN_MODES = ('dev', 'prod')
 # `admin-entry` / `nav-entry` 是首页唯一跟着语言走的文案（首页正文是英文直出），写成取词
 # 标记、由 `render_index` 按当前语言替换；其余正文保持英文，不进文案表。
 #
-# 两条入口都只挂在本地模式：`/login` 与 `/explore` 这两个页面本身也只由 `app_core` 在
+# 两条入口都只挂在本地模式：`/login` 与 `/docs`（文档站）这两个页面本身也只由 `app_core` 在
 # is_local 分支里注册，Vercel 侧没有对应端点（首页走边缘静态直出）。块留空即「这条入口
 # 不存在」，不会在静态版上留下一个点进去 404 的死链。
 _LOCAL_BLOCKS = {
     'admin-entry': '&middot; <a href="/login">{{T:index.admin_entry}}</a>',
-    'nav-entry': '&middot; <a href="/explore">{{T:index.nav_entry}}</a>',
+    'nav-entry': '&middot; <a href="/docs">{{T:index.nav_entry}}</a>',
+    # 固件刷写入口只在有状态版（本地 dev / prod）出现；无状态版（Vercel）块留空。
+    # 管理员关闭 FIRMWARE_FLASH_ENABLED 时，render_index 会把整个块摘掉。
+    'flash-entry': '&middot; <a href="/flash">{{T:index.flash_entry}}</a>',
     'env-note': 'eInkViews is working!',
 }
+
+# 关闭固件刷写时摘掉页脚入口（连同 start/end 注释一起，不留空块）
+_FLASH_BLOCK_RE = re.compile(r'<!--\s*flash-entry:start\s*-->.*?<!--\s*flash-entry:end\s*-->', re.S)
 
 # 「尚未完成初始化」提示：建库时写入的内置管理账号还在用公开的初始口令（admin/admin123）时，
 # 大标题下的可变区块换成这条引导文案——那台机器上初始口令就是有效凭据，必须催着改掉。
@@ -103,6 +109,8 @@ async def render_index(request: Request):
     import config
     if not getattr(config, 'REGISTRATION_ENABLED', True):
         html = html.replace('{{T:index.admin_entry}}', '{{T:index.login_entry}}')
+    if not getattr(config, 'FIRMWARE_FLASH_ENABLED', True):
+        html = _FLASH_BLOCK_RE.sub('', html)
     lang = current_lang(request.headers.get('accept-language'))
     return HTMLResponse(content=translate_html(html, lang))
 

@@ -62,10 +62,20 @@ def _get_db_path():
     """数据库统一放在项目根目录的 data/ 下。
 
     data/ 不属于 public/ 静态目录，不会被 HTTP 直接下载（数据库含密码哈希与 evkey）。
+
+    EINKVIEWS_DB 可指向另一个库文件（相对项目根或绝对路径），用于测试库 / 多实例并存；
+    不设时行为与以前完全一致。
     """
     global _db_path
     if _db_path is None:
         project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..'))
+        env_path = (os.environ.get('EINKVIEWS_DB') or '').strip()
+        if env_path:
+            target = env_path if os.path.isabs(env_path) else os.path.join(project_root, env_path)
+            target = os.path.abspath(target)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            _db_path = target
+            return _db_path
         db_dir = os.path.join(project_root, DB_DIR_NAME)
         os.makedirs(db_dir, exist_ok=True)
         new_path = os.path.join(db_dir, DB_FILE_NAME)
@@ -368,6 +378,9 @@ def init_db():
             created_at TEXT NOT NULL DEFAULT (datetime('now')),
             FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
         );
+        -- 令牌哈希是设备每个请求的**第一个**查询条件（X-Device-Token → sha256 查设备）：
+        -- 没有索引时每次取图都要全表扫 devices，2 万台上实测多付 0.7ms/次，且随台数线性增长。
+        CREATE INDEX IF NOT EXISTS idx_devices_token ON devices(token_hash);
         -- 设备遥测历史：电量 / 信号 / 唤醒耗时 / 累计刷新次数，由设备主动上报。
         -- devices 上的同名列只是最近一次的快照（列表展示用），历史全在这张表里；
         -- 设备删除时随外键级联清理，不留孤儿行。
@@ -421,6 +434,7 @@ def init_db():
             plugin_name TEXT NOT NULL,
             route_path TEXT NOT NULL,
             route_kind TEXT NOT NULL DEFAULT 'view',
+            policy_id INTEGER NOT NULL DEFAULT 0,
             size TEXT NOT NULL DEFAULT '',
             params_json TEXT NOT NULL DEFAULT '{}',
             cache_key TEXT NOT NULL DEFAULT '',
@@ -430,6 +444,27 @@ def init_db():
             FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE
         );
         CREATE INDEX IF NOT EXISTS idx_devtask_device ON device_tasks(device_id, sort_order);
+        -- 内容策略（时段聚合路由）：/用户名/策略编号 只是一串「规则 + 默认参数」，不存成品。
+        -- 按账号内 slug 定位（比较走 NOCASE，服务层再做一次大小写查重）；rules_json 是规则
+        -- 数组（指定日期 / 周几 / 每天 + 起止时间 + 目标视图），fallback_json 为空即无兜底。
+        CREATE TABLE IF NOT EXISTS policies (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            account_id INTEGER NOT NULL,
+            slug TEXT NOT NULL,
+            name TEXT NOT NULL DEFAULT '',
+            width INTEGER NOT NULL DEFAULT 0,
+            height INTEGER NOT NULL DEFAULT 0,
+            timezone TEXT NOT NULL DEFAULT '',
+            defaults_json TEXT NOT NULL DEFAULT '{}',
+            rules_json TEXT NOT NULL DEFAULT '[]',
+            fallback_json TEXT NOT NULL DEFAULT '',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE (account_id, slug),
+            FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_policies_account ON policies(account_id, id);
         -- 设备共享：属主把设备共享给其他账号协作。被共享者可共同编辑设备的设置与渲染项，
         -- 但删除设备 / 改变归属仍只有属主可做（判定在账号面路由层，库里只记「谁共享给了谁」）。
         -- account_id 是**被共享方**；设备属主仍是 devices.account_id。

@@ -212,39 +212,24 @@ def console_listener(app, plugin_result, server):
             break
 
 
-def refresh_static_explore():
-    """启动时把静态访客页 `public/pages/explore.html`（占位兜底页）刷到与当前外壳/取词一致。
+def refresh_docs_site(app):
+    """启动时把文档站 `/docs` 增量刷到与当前 README / 插件 README / 权限数据一致。
 
-    这一页在 Vercel 上是边缘静态直出（`vercel.json` 把 `/explore` 指向该文件）。仓库里提交的
-    是**占位兜底页**（不铺插件卡片，只留空态），它只跟外壳（`explore_page.py`）、i18n 文案、
-    共享 UI 走——插件目录怎么变都不影响它。这一步把「记得手动跑生成器」从人的脑子里挪到启动
-    流程里：只要发布前起过一次本地服务，提交时那份就已经跟上外壳/取词了。
+    直接在本进程里调构建器（不再起子进程，也不需要另建 app）：读的就是当前这套
+    `app.state` 与数据库。页面键没变就不写盘——反复重启且没装/改插件时零写盘；
+    只有内容变了的页面才会重新渲染（增量构建）。
 
-    必须开子进程跑，不能在本进程里直接调 `build_static_html`：生成器内部用
-    `create_app(mode='vercel')` 取插件清单，而那会 `set_db_disabled(True)` 并
-    `config_store.set_mode('vercel')`——都是**进程级全局开关**，在本地服务进程里直接调会把
-    正在跑的这套服务一起关掉（库不可用、缓存停用）。子进程跑的就是手动那条命令本身，
-    生成结果与手动执行完全一致。
-
-    终端保持静默：调用点在启动摘要之后、`set_terminal_alerts(False)` 之后，终端不该再多出
-    一行（见 rules「本地启动输出保持安静」）。**成功时一个字都不输出**——子进程的 stdout
-    直接丢弃：`plog.info` 是无条件打终端的（见 plog._write），拿它报「已刷新」正好会破坏那条
-    约定；而且刷新成功与否看 `git status` 里那份文件就够了。失败只用 `plog.warn` 记一笔
-    （`set_terminal_alerts(False)` 之后 WARN 只进日志文件），绝不中断启动——静态页旧一版，
-    好过服务起不来。
+    终端保持静默：调用点在 `set_terminal_alerts(False)` 之后，有实际重建时只记日志文件，
+    失败也只 `plog.warn` 记一笔，绝不中断启动。
     """
-    import subprocess
-    root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-    cmd = [sys.executable, '-B', '-m', 'modules.register.explore_static', '--if-stale']
     try:
-        proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True,
-                              encoding='utf-8', errors='replace', timeout=180)
+        from modules.docs.routes import ensure_for_app
+        info = ensure_for_app(app, force=True)
+        if info and (info.get('built') or info.get('removed')):
+            plog.info('文档站已增量构建: 重建 %d 页，移除 %d 页，共 %d 页'
+                      % (len(info['built']), len(info['removed']), info['pages']))
     except Exception as e:
-        plog.warn(f'静态访客页自动刷新失败: {e}')
-        return
-    if proc.returncode != 0:
-        tail = (proc.stderr or '').strip().splitlines()
-        plog.warn(f'静态访客页自动刷新失败: {tail[-1] if tail else "未知错误"}')
+        plog.warn(f'文档站构建失败: {e}')
 
 
 def run_server(mode):
@@ -319,9 +304,9 @@ def run_server(mode):
     # 启动信息到此为止：之后终端只留用户敲的命令输出，WARN / ERROR 照旧进日志文件
     plog.set_terminal_alerts(False)
 
-    # 启动摘要之后的自动维护：把静态访客页刷到与当前插件目录一致（详见该函数说明）。
+    # 启动摘要之后的自动维护：把文档站增量刷到与当前项目文档 / 插件文档一致（详见该函数说明）。
     # 放在 set_terminal_alerts 之后是刻意的——这一步的成败都只写日志，终端不再多出一行
-    refresh_static_explore()
+    refresh_docs_site(app)
 
     # 自己持有 Server 实例（不用 uvicorn.run）：控制台的 exit 命令在另一个线程里，
     # 需要拿到实例把 should_exit 置真才能优雅退出

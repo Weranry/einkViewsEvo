@@ -147,6 +147,12 @@ def translate_html(html, lang):
     return _T_RE.sub(lambda m: t(m.group(1), lang), html)
 
 
+def catalog_keys(lang=None):
+    """某语言词条表的全部键（面板页按动态前缀补扫时用）"""
+    cat = _CATALOGS.get(normalize_lang(lang)) or _ZH
+    return cat.keys()
+
+
 def json_catalog(lang, keys=None):
     """把注册表序列化给前端，注入 `<script type="application/json">`。
 

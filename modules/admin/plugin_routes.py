@@ -14,16 +14,14 @@ from modules.utils import body_limit, plog
 
 router = APIRouter()
 
-@router.get('/api/plugins')
-async def admin_plugins(request: Request):
-    s = request.app.state
-    result = getattr(s, 'plugin_result', {})
-    plugins = result.get('plugins', [])
-    states = getattr(s, 'plugin_states', {})
-    disabled_routes = getattr(s, 'disabled_routes', set())
 
+def _route_map(pnames, disabled_routes):
+    """面板用的路由清单（含尺寸）。
+
+    整段放 worker 线程里跑：首次扫描要 import 全部视图模块（实测 128ms），
+    在事件循环里做会把这一瞬间的所有并发请求一起卡住。
+    """
     plugin_routes = {}
-    pnames = [p['name'] for p in plugins]
     for pn in pnames:
         routes = [{
             'path': route['path'],
@@ -35,6 +33,18 @@ async def admin_plugins(request: Request):
         } for route in scan_plugin_routes(pn)]
         if routes:
             plugin_routes[pn] = routes
+    return plugin_routes
+
+@router.get('/api/plugins')
+async def admin_plugins(request: Request):
+    s = request.app.state
+    result = getattr(s, 'plugin_result', {})
+    plugins = result.get('plugins', [])
+    states = getattr(s, 'plugin_states', {})
+    disabled_routes = getattr(s, 'disabled_routes', set())
+
+    plugin_routes = await asyncio.to_thread(
+        _route_map, [p['name'] for p in plugins], disabled_routes)
 
     return JSONResponse({
         'plugins': [{

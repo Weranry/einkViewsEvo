@@ -751,7 +751,12 @@ async def admin_set_group_perms(group_id: int, request: Request):
 @router.get('/api/groups/{group_id}/params')
 async def admin_group_params(group_id: int):
     from modules.database.access import get_group_params
-    return JSONResponse({'params': await asyncio.to_thread(get_group_params, group_id)})
+    from modules.generate_views.image_output import format_param_keys
+    def _load():
+        return get_group_params(group_id), format_param_keys()
+    params, formats = await asyncio.to_thread(_load)
+    # formats 是当前受支持的输出格式（正式名）：前端据此生成 format_* 权限项，不再手抄清单
+    return JSONResponse({'params': params, 'formats': formats})
 
 @router.post('/api/groups/{group_id}/params')
 async def admin_set_group_params(group_id: int, request: Request):

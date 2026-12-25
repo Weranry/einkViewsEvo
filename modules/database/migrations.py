@@ -447,6 +447,36 @@ MIGRATIONS = [
                ' ON email_verification_codes(account_id, purpose, id)'),
     _add_column(66, 'devices.invert', 'devices', 'invert',
                 'ALTER TABLE devices ADD COLUMN invert INTEGER NOT NULL DEFAULT 0'),
+    # 内容策略（时段聚合路由 /<用户名>/<策略编号>）。新库建表语句已带此表，这里只补老库。
+    _add_table(67, 'policies 建表', 'policies', '''CREATE TABLE IF NOT EXISTS policies (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id INTEGER NOT NULL,
+        slug TEXT NOT NULL,
+        name TEXT NOT NULL DEFAULT '',
+        width INTEGER NOT NULL DEFAULT 0,
+        height INTEGER NOT NULL DEFAULT 0,
+        timezone TEXT NOT NULL DEFAULT '',
+        defaults_json TEXT NOT NULL DEFAULT '{}',
+        rules_json TEXT NOT NULL DEFAULT '[]',
+        fallback_json TEXT NOT NULL DEFAULT '',
+        enabled INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (account_id, slug),
+        FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE)'''),
+    _add_index(68, 'policies 账号索引', 'policies', 'idx_policies_account',
+               'CREATE INDEX IF NOT EXISTS idx_policies_account ON policies(account_id, id)'),
+    # 渲染项引用内容策略：route_kind='policy' 时读它；0 表示普通视图渲染项。
+    _add_column(69, 'device_tasks.policy_id', 'device_tasks', 'policy_id',
+                'ALTER TABLE device_tasks ADD COLUMN policy_id INTEGER NOT NULL DEFAULT 0'),
+    # 会话代次：改密 / 重置密码时 +1，JWT 里携带签发时的代次（se），对不上即失效，
+    # 让「保持登录 30 天」乃至永久令牌可以被吊销。
+    _add_column(70, 'accounts.session_epoch', 'accounts', 'session_epoch',
+                'ALTER TABLE accounts ADD COLUMN session_epoch INTEGER NOT NULL DEFAULT 0'),
+    # 设备取图热路径按 token_hash 查设备档案；旧库建表时没有这个索引，
+    # 每次请求都会全表扫 devices（2 万台上实测多付约 0.7ms）。
+    _add_index(71, 'devices 令牌哈希索引', 'devices', 'idx_devices_token',
+               'CREATE INDEX IF NOT EXISTS idx_devices_token ON devices(token_hash)'),
 ]
 
 LATEST_VERSION = max(item[0] for item in MIGRATIONS)

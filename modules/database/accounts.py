@@ -8,6 +8,7 @@ from modules.database.core import _exec, _hash_password, _verify_password
 _ACCOUNT_FIELDS = (
     'a.id, a.uid, a.name, a.group_id, a.description, a.enabled, a.pending_review, '
     'a.created_at, a.must_change_password, a.expires_on, a.fallback_group_id, a.email, '
+    'a.session_epoch, '
     'g.name as group_name, g.max_evkeys, g.category as group_category, '
     'g.builtin as group_builtin'
 )
@@ -205,12 +206,17 @@ def set_account_membership(account_id, group_id, expires_on='', fallback_group_i
 
 
 def set_account_password(account_id, password):
-    """设置正式口令：同时清掉临时密码的到期标记（改密后旧临时口令立即失去资格）。"""
+    """设置正式口令：同时清掉临时密码的到期标记（改密后旧临时口令立即失去资格）。
+
+    session_epoch 自增：此前签发的所有会话 Cookie 立即作废（含「保持登录」的长效令牌）。
+    返回新代次，调用方据此给自己重新签发一张有效 Cookie。
+    """
     pw_hash = _hash_password(password)
     _exec(
-        "UPDATE accounts SET password = ?, must_change_password = 0, temp_password_expires = '' "
-        'WHERE id = ?',
+        'UPDATE accounts SET password = ?, must_change_password = 0, temp_password_expires = \'\', '
+        'session_epoch = COALESCE(session_epoch, 0) + 1 WHERE id = ?',
         (pw_hash, account_id), commit=True)
+    return _current_session_epoch(account_id)
 
 
 def set_account_temp_password(account_id, password, expires_at):
@@ -218,12 +224,19 @@ def set_account_temp_password(account_id, password, expires_at):
 
     must_change_password=1 让登录后只能进改密页；expires_at（UTC 字符串）到期后
     这个临时口令立刻失效，用户必须重新申请。正式改密会同时清掉这个标记。
+    session_epoch 同样自增：重置密码必须把原主人的既有会话一并踢下线。
     """
     pw_hash = _hash_password(password)
     _exec(
-        'UPDATE accounts SET password = ?, must_change_password = 1, temp_password_expires = ? '
-        'WHERE id = ?',
+        'UPDATE accounts SET password = ?, must_change_password = 1, temp_password_expires = ?, '
+        'session_epoch = COALESCE(session_epoch, 0) + 1 WHERE id = ?',
         (pw_hash, expires_at, account_id), commit=True)
+    return _current_session_epoch(account_id)
+
+
+def _current_session_epoch(account_id):
+    row = _exec('SELECT session_epoch FROM accounts WHERE id = ?', (account_id,), fetch_one=True)
+    return int((row or {}).get('session_epoch') or 0)
 
 
 def _utc_now_str():

@@ -1,6 +1,7 @@
 from PIL import Image, ImageDraw
 from modules.generate_views.image_transform import rotate_image, invert_image
-from modules.generate_views.palette_mapper import map_palette
+from modules.generate_views.palette_mapper import (
+    BLACK, BLUE, GREEN, ORANGE, RED, WHITE, YELLOW, map_palette)
 
 # 预定义常用尺寸的墨水屏，h表示横屏，v表示竖屏
 SIZES = {
@@ -17,14 +18,47 @@ SIZES = {
     'v4xl': (480, 800)  # 对应7.50inch墨水屏，竖屏
 }
 
-# 多种调色板定义
-PALETTES = {
-    'bw': [255, 255, 255, 0, 0, 0], # 白黑 双色
-    'bwr': [255, 255, 255, 0, 0, 0, 255, 0, 0], # 白黑红 三色
-    'bwy': [255, 255, 255, 0, 0, 0, 255, 255, 0],  # 白黑黄 三色
-    'bwry': [255, 255, 255, 0, 0, 0, 255, 0, 0, 255, 255, 0],  # 白黑红黄 四色
-    '7color': [255, 255, 255, 0, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 0, 255, 255, 128, 0]# 白黑红黄绿蓝橙 七色
+# 多色面板的统一调色板表：全项目唯一入口。
+# colors   调色板索引顺序（0 号位永远是白＝纸面）
+# format   该面板唯一的数组格式正式名（array_formats 由此派生）
+# fallback 无设备体验显示时，面板没有的颜色落到哪种墨色（标准色）
+PALETTE_SPECS = {
+    'bw':     {'colors': (WHITE, BLACK), 'format': 'array', 'fallback': BLACK},      # 白黑 双色
+    'bwr':    {'colors': (WHITE, BLACK, RED), 'format': 'bwrarray', 'fallback': RED},  # 白黑红 三色
+    'bwy':    {'colors': (WHITE, BLACK, YELLOW), 'format': 'bwyarray', 'fallback': YELLOW},  # 白黑黄 三色
+    'bwry':   {'colors': (WHITE, BLACK, RED, YELLOW), 'format': 'bwryarray', 'fallback': RED},  # 白黑红黄 四色
+    '7color': {'colors': (WHITE, BLACK, RED, YELLOW, GREEN, BLUE, ORANGE),
+               'format': '7carray', 'fallback': BLACK},  # 白黑红黄绿蓝橙 七色
 }
+
+# 扁平 RGB 列表（PIL putpalette 与旧调用方口径不变）
+PALETTES = {
+    key: [v for color in spec['colors'] for v in color]
+    for key, spec in PALETTE_SPECS.items()
+}
+
+
+def _rgb_hex(rgb):
+    return '#%02x%02x%02x' % tuple(rgb)
+
+
+def sizes_payload():
+    """标准尺寸的接口形态：{键: [宽, 高]}（所有接口共用这一份，不再各自序列化）"""
+    return {key: [int(size[0]), int(size[1])] for key, size in SIZES.items()}
+
+
+def palette_specs_payload():
+    """调色板目录的接口形态（前端色块 / 无设备体验共用），与 PALETTES 同一来源"""
+    return {
+        key: {
+            'colors': [_rgb_hex(color) for color in spec['colors']],
+            'format': spec['format'],
+            'fallback': _rgb_hex(spec['fallback']),
+        }
+        for key, spec in sorted(PALETTE_SPECS.items())
+    }
+
+
 # 按调色板建一张 P 模式画布：预定义尺寸与自定义尺寸共用这一条路径
 def _new_canvas(width, height, palette_type, cmode):
     palette = PALETTES.get(palette_type)

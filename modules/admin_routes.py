@@ -4,7 +4,8 @@ from fastapi.responses import HTMLResponse
 from modules.admin import (
     announce_routes, api_docs_routes, auth_routes, backup_routes, config_routes,
     device_admin_routes, device_routes, factory_routes, log_routes, page_routes,
-    plugin_routes, prerender_routes, status_routes, user_routes,
+    plugin_routes, policy_routes, prerender_routes, status_routes, user_routes,
+    virtual_routes,
 )
 from modules.mail import routes as mail_routes
 
@@ -22,6 +23,8 @@ router.include_router(backup_routes.router)
 router.include_router(factory_routes.router)
 router.include_router(auth_routes.router)
 router.include_router(device_routes.router)
+router.include_router(policy_routes.router)
+router.include_router(virtual_routes.router)
 router.include_router(device_admin_routes.router)
 router.include_router(mail_routes.router)
 router.include_router(page_routes.router)

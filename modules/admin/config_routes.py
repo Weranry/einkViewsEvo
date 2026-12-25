@@ -12,7 +12,11 @@ router = APIRouter()
 # 配置项清单（键 / 中文标签 / 说明 / 分类）的唯一来源在 config_schema.py：
 # import / export / 面板渲染 / i18n 中文文案全部从那里派生，此处只做引用，
 # 避免「加了一项配置却漏改某个副本」。
-from modules.admin.config_schema import CONFIG_LABELS, CATEGORY_SLUGS as _CATEGORY_SLUGS
+from modules.admin.config_schema import CONFIG_LABELS, CATEGORY_SLUGS as _CATEGORY_SLUGS, SENSITIVE_KEYS
+
+# 只在有状态版（本地 dev / prod）存在的配置项：Vercel 侧没有 /flash 与 /api/firmware/*，
+# 这两项在那边既改不了什么、也没地方用，面板里不列（见 admin_config）
+_LOCAL_ONLY_KEYS = ('FIRMWARE_FLASH_ENABLED', 'FIRMWARE_REPO')
 
 def _labels_with_options(lang=None):
     """CONFIG_LABELS + 那些「取值集合固定」项的候选值（面板据此渲染下拉 / 复选）。
@@ -56,8 +60,19 @@ async def admin_config(request: Request):
                 if isinstance(v, (str, int, float, bool, list)):
                     defaults[k] = v
     except: pass
+    labels = _labels_with_options(lang_of(request))
+    # 固件刷写只在有状态版（本地 dev / prod）存在：Vercel 侧连 /flash 与 /api/firmware/*
+    # 都没有挂载（面板本身也只挂在本地模式）。这里仍按运行模式再过滤一遍——模式判定
+    # 一旦有变，面板里也不会冒出一个「开了也刷不了」的假开关，而是一整类都不出现
+    # （分类由 labels 里的 category 决定，一项都没有的分类前端不渲染）
+    from modules.config_store import get_mode
+    if get_mode() not in ('dev', 'prod'):
+        for key in _LOCAL_ONLY_KEYS:
+            defaults.pop(key, None)
+            labels.pop(key, None)
     return JSONResponse({'overrides': overrides, 'defaults': defaults,
-                         'labels': _labels_with_options(lang_of(request))})
+                         'labels': labels,
+                         'sensitive': sorted(SENSITIVE_KEYS)})
 
 def _validate_config_value(key, value, lang=None):
     """配置项取值的服务端校验。返回 (错误文案, 状态码)，None 表示放行。
@@ -87,6 +102,36 @@ def _validate_config_value(key, value, lang=None):
             # 判定看 category 而不是 id：管理组可以被改名，也可以新建。
             if is_admin_category(g.get('category')):
                 return (t('config.err_group_admin', lang), 400)
+    if key in ('DEFAULT_IMAGE_FORMAT', 'IMAGE_FORMAT_BLACKLIST'):
+        # 默认输出格式与黑名单是两套独立取值，必须交叉校验：
+        # 否则可以把「默认格式」设成 png，而 png 同时在黑名单里，导致所有不带 format 的
+        # URL 请求在保存图片时被 400（默认值本身被自己禁掉）。
+        import config as cfg
+        from modules.generate_views.image_output import canonical_format, supported_formats
+        allowed = set(supported_formats())
+
+        def _norm_fmt(raw_value):
+            fmt = canonical_format(str(raw_value or '').strip().lower())
+            return 'jpg' if fmt == 'jpeg' else fmt
+
+        if key == 'DEFAULT_IMAGE_FORMAT':
+            fmt = _norm_fmt(value)
+            if fmt not in allowed:
+                return (t('config.err_format_unknown', lang, name=str(value)), 400)
+            blocked = {_norm_fmt(x) for x in (cfg.IMAGE_FORMAT_BLACKLIST or [])}
+            if fmt in blocked:
+                return (t('config.err_format_blacklisted', lang, name=fmt.upper()), 400)
+        else:
+            raw = value if isinstance(value, (list, tuple, set)) else [value]
+            blocked = []
+            for item in raw:
+                fmt = _norm_fmt(item)
+                if fmt not in allowed:
+                    return (t('config.err_format_unknown', lang, name=str(item)), 400)
+                blocked.append(fmt)
+            default_fmt = _norm_fmt(cfg.DEFAULT_IMAGE_FORMAT)
+            if default_fmt and default_fmt in blocked:
+                return (t('config.err_blacklist_default', lang, name=default_fmt.upper()), 400)
     return None
 
 
@@ -100,6 +145,13 @@ async def admin_save_config(request: Request):
     # 的写入口：受限管理组能改写 REDIS_URL / AUTH_WHITELIST 等任意配置项。
     if key not in CONFIG_LABELS:
         return error_response(t_req(request, 'config.err_unknown_key', name=key), 400)
+    # 安全敏感项只有内置管理组的系统主管理员能写：配置接口按分页共享，若不单独收口，
+    # 一个只拿到「缓存」分页的管理员也能改白名单 / Redis / 高级模式口令。
+    if key in SENSITIVE_KEYS:
+        import asyncio
+        from modules.admin.common import is_super_admin
+        if not await asyncio.to_thread(is_super_admin, request):
+            return error_response(t_req(request, 'config.err_super_only'), 403)
     if value is not None:
         err = _validate_config_value(key, value, lang_of(request))
         if err is not None:
@@ -147,6 +199,10 @@ async def admin_reset_config(request: Request):
     from modules.database.core import is_db_available
     if not is_db_available():
         return error_response(t_req(request, 'config.db_unavailable'), 400)
+    # 整包清空会连同安全敏感项一起回到默认值（例如白名单被重置），只允许系统主管理员操作
+    from modules.admin.common import is_super_admin
+    if not await asyncio.to_thread(is_super_admin, request):
+        return error_response(t_req(request, 'config.err_super_only'), 403)
 
     def _clear():
         from modules.database.states import get_config_overrides, delete_config_override
@@ -223,7 +279,7 @@ def _export_config():
     }
 
 
-def _import_config(app, payload, lang=None):
+def _import_config(app, payload, lang=None, allow_sensitive=True):
     """把导出包写回库（同步，调用方负责放线程）；返回逐项处理结果
 
     三条判定贯穿始终：**结构对不对**（schema / version）、**这项认不认识**（白名单）、
@@ -244,6 +300,9 @@ def _import_config(app, payload, lang=None):
     for key, value in incoming.items():
         if key not in CONFIG_LABELS:
             result['config']['skipped'].append(key)
+            continue
+        if key in SENSITIVE_KEYS and not allow_sensitive:
+            result['config']['rejected'].append({'key': key, 'message': t('config.err_super_only', lang)})
             continue
         err = _validate_config_value(key, value, lang)
         if err is not None:
@@ -335,7 +394,9 @@ async def admin_config_import(request: Request):
         return error_response(t_req(request, 'config.err_pkg_version', version=CONFIG_SCHEMA_VERSION), 400)
 
     lang = lang_of(request)
-    result = await asyncio.to_thread(_import_config, request.app, payload, lang)
+    from modules.admin.common import is_super_admin
+    allow_sensitive = await asyncio.to_thread(is_super_admin, request)
+    result = await asyncio.to_thread(_import_config, request.app, payload, lang, allow_sensitive)
 
     # 热应用：全部覆盖项一起重算，比逐项 apply_one 少一次 config 模块重载，
     # 也不会出现「A 已生效、B 还是旧值」的中间态（_validate_config_value 已挡下

@@ -366,7 +366,7 @@ def _encode_indexed(row, params, plugin_name, route_path, fmt):
     return build_image_bytes(img, fmt, name_parts)
 
 
-def _serve_cached(cache_key, params, plugin_name, route_path, group_id, route_kind):
+def _serve_cached(cache_key, params, plugin_name, route_path, group_id, route_kind, device=False):
     """命中路径里所有同步阻塞的部分：读产物行（含整块 BLOB）+ 后处理 + 构造响应。
 
     整体丢给 worker 线程执行，故这里不碰 request / request.state。
@@ -378,7 +378,8 @@ def _serve_cached(cache_key, params, plugin_name, route_path, group_id, route_ki
     if route_kind != 'json':
         # 格式黑名单与用户组权限校验必须每请求重跑：图是之前生成的，组权限可能在那之后被改掉。
         # 它俩只读配置与内存权限缓存、不碰库，放在内存缓存之前是廉价的。
-        check_format_allowed(fmt, group_id)
+        # device=True（设备取图）时数组格式族一律放行，见 check_format_allowed。
+        check_format_allowed(fmt, group_id, device=device)
         ensure_format_supported(fmt)
 
         # 内存成品缓存必须**先于**读库：产物 BLOB 正是这条路径的主要开销之一，
@@ -406,8 +407,12 @@ def _serve_cached(cache_key, params, plugin_name, route_path, group_id, route_ki
     return None
 
 
-async def try_serve(request, plugin_name, route_path, params, route_kind='view', group_id=None):
+async def try_serve(request, plugin_name, route_path, params, route_kind='view', group_id=None,
+                    device=False):
     """命中成品缓存则返回响应，否则 None（未启用预渲染 / 无库 / 未命中 / 格式被拒）
+
+    `device=True` 用于设备取图（含无设备体验的虚拟设备）：数组格式族不受格式黑名单与
+    用户组 `format_*` 权限约束。
 
     命中会在 request.state 上打标记，供请求日志把这条记为 cache_hit —— 命中只有
     约 1ms，与真实渲染混在一起算分位，会把 p50/p95 整体拉低。
@@ -432,7 +437,7 @@ async def try_serve(request, plugin_name, route_path, params, route_kind='view',
     cache_key = build_identity(plugin_name, route_path, params, route_kind)
     try:
         response = await asyncio.to_thread(
-            _serve_cached, cache_key, params, plugin_name, route_path, group_id, route_kind)
+            _serve_cached, cache_key, params, plugin_name, route_path, group_id, route_kind, device)
     except (ParamError, AccessDeniedError):
         # 格式被禁 / 用户组无权：是本次请求的问题，产物本身没问题，原样上抛，
         # 让路由层的 403 / 400 语义保留（不能当成坏产物删掉缓存行）

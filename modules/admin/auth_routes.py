@@ -59,7 +59,7 @@ async def auth_login(request: Request):
     # 「保持登录」勾选与否决定会话寿命：不勾 = 浏览器会话 Cookie（24 小时 JWT 上限）；
     # 勾选 = 按面板设置的 JWT_REMEMBER_DAYS 持久化，0 表示永久
     remember = bool(body.get('remember'))
-    token = create_session_token(acct['id'], remember=remember)
+    token = create_session_token(acct['id'], remember=remember, epoch=acct.get('session_epoch') or 0)
     from modules.database.groups import is_admin_user
     is_admin = is_admin_user(acct)
     resp = JSONResponse({'success': True, 'is_admin': is_admin, 'account_name': acct['name'], 'group_name': acct['group_name'], 'must_change_password': bool(acct.get('must_change_password', 0))})
@@ -72,6 +72,10 @@ async def auth_register(request: Request):
     # 总开关：关闭后全站禁止注册（首页/登录页入口、注册页、本接口三处一起拦）
     if not getattr(config, 'REGISTRATION_ENABLED', True):
         return error_response(t_req(request, 'register.disabled'), 403)
+    # 注册是公开写入口，而 /admin 前缀在全局限流白名单里（面板接口不做 evkey 限流）。
+    # 这里按来源 IP 单独限频，避免被批量刷账号（即使落进待审核，也会占库与通知资源）。
+    if not _allow_ip(_client_ip(request), 'register', 10, 3600):
+        return error_response(t_req(request, 'register.too_many'), 429)
     body = await _body(request)
     if body is None: return error_response(t_req(request, 'msg.bad_json'), 400)
     username = body.get('username', '').strip()
@@ -410,9 +414,9 @@ async def auth_change_password(request: Request):
             return error_response(t_req(request, 'chpass.old_mismatch'), 400)
 
     from modules.database.accounts import set_account_password, is_setup_required
-    from modules.auth.auth import invalidate_auth_cache
+    from modules.auth.auth import invalidate_auth_cache, create_session_token, set_session_cookie, is_https_request
     # 与新密码的 pbkdf2 同理：下放线程，避免改密请求卡住其它并发请求
-    await asyncio.to_thread(set_account_password, user['id'], new_password)
+    new_epoch = await asyncio.to_thread(set_account_password, user['id'], new_password)
     # 初始化门禁：内置管理账号改掉公开初始口令后当场解除，无需重启（见 app_core 的 setup 门禁）。
     # 重新判定而不是直接置 False——改密的可能是普通用户，此时门禁应当照旧。
     try:
@@ -421,7 +425,12 @@ async def auth_change_password(request: Request):
         pass
     # 改密后立即失效缓存，否则旧缓存里的账号信息会继续沿用到期
     invalidate_auth_cache()
-    return JSONResponse({'success': True, 'message': t_req(request, 'account.pw_updated')})
+    resp = JSONResponse({'success': True, 'message': t_req(request, 'account.pw_updated')})
+    # 会话代次已 +1，手上这张旧 Cookie 也随之失效。给当前设备补签一张新令牌，
+    # 否则刚改完密码就被踢回登录页（强制改密链路尤其明显）。
+    set_session_cookie(resp, create_session_token(user['id'], remember=False, epoch=new_epoch),
+                       secure=is_https_request(request), remember=False)
+    return resp
 
 @router.get('/api/auth/me')
 async def admin_me(request: Request):

@@ -115,7 +115,7 @@ body.modal-open{overflow:hidden}
    正文改成纵向 flex，并让它吃满弹窗剩余高度（flex:1）：页签留在顶部，.notif-body 自己
    滚，翻页条始终贴着弹窗底部——条目多条目少都在同一位置，不跟着内容走 */
 #notif-modal .modal-body{display:flex;flex:1 1 auto;flex-direction:column;overflow:hidden}
-.notif-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:4px}
+.notif-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:4px;margin:0 -4px}
 .notif-foot{flex:0 0 auto;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
 .notif-foot .pager{margin-top:0;justify-content:center}
 /* 通知条目用网格排版：图标 / 文案 / 时间 / 删除四列在每一行都占同一列宽。

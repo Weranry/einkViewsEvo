@@ -171,15 +171,14 @@ def _read_file(path):
         return fh.read()
 
 
-def _last_image_dir():
-    """最近图片与数据库同目录，备份/迁移时跟着一起走；内存库退到用户目录。"""
-    from modules.database.core import db_path
-    path = db_path()
-    if not path or path == ':memory:':
-        base = os.path.join(os.path.expanduser('~'), '.einkviews')
-    else:
-        base = os.path.dirname(os.path.abspath(path))
-    return os.path.join(base, 'device_last')
+def _last_image_dir(account_id):
+    """最近图片按账号分目录，与数据库同层级（备份 / 迁移时跟着一起走）。
+
+    目录布局与容量整理统一在 `modules.device.image_cache` 里，这里只做转发，
+    避免「写盘用一套路径、清理用另一套路径」最后互相找不到文件。
+    """
+    from modules.device import image_cache
+    return image_cache.last_image_dir(account_id)
 
 
 async def _persist_last_image(device, response, etag):
@@ -192,10 +191,12 @@ async def _persist_last_image(device, response, etag):
         return
     mime = (response.headers.get('content-type') or 'application/octet-stream').split(';')[0].strip()
     ext = _IMAGE_EXT.get(mime, 'bin')
+    account_id = device.get('account_id')
     name = f'device-{device["id"]}.{ext}'
-    path = os.path.join(_last_image_dir(), name)
+    path = os.path.join(_last_image_dir(account_id), name)
 
     def write():
+        from modules.device import image_cache
         os.makedirs(os.path.dirname(path), exist_ok=True)
         tmp = path + '.tmp'
         with open(tmp, 'wb') as fh:
@@ -203,6 +204,33 @@ async def _persist_last_image(device, response, etag):
         os.replace(tmp, path)
         from modules.device import store
         store.set_device_last_image(device['id'], path, etag, mime, name)
+        # 输出格式变了，扩展名随之变化（jpg → png、数组位流 → bin）：
+        # 清掉同一设备的其它扩展名旧文件，否则每换一次格式就多一份永不回收的孤儿。
+        # 只动 device_last/ 下的路径：库里的 last_image_path 由本函数写入，但仍按白名单
+        # 校验一次，防止历史数据被改坏后这里替人删掉任意文件。
+        try:
+            import glob
+            base = os.path.dirname(path)
+            for stale in glob.glob(os.path.join(base, f'device-{device["id"]}.*')):
+                if os.path.basename(stale) != name:
+                    os.remove(stale)
+            # 账号转移 / 旧版平铺：库里记的旧路径换了目录，把那一份也删掉
+            if old_path and image_cache.is_managed(old_path):
+                old_abs = os.path.abspath(old_path)
+                if old_abs != os.path.abspath(path) and os.path.isfile(old_abs):
+                    os.remove(old_abs)
+        except OSError:
+            pass
+        # 缩略图跟着最近图片一起刷新（增强项：生成 / 落盘失败不影响取图）
+        try:
+            from modules.device import thumbs
+            thumbs.write_thumb(device['id'], body, account_id)
+            # 设备转移：旧账号目录里的缩略图不会自己消失，按落盘前记录的路径反推账号后清掉
+            old_account = image_cache.account_of_last_path(old_path)
+            if old_account is not None and not image_cache.same_account(old_account, account_id):
+                thumbs.remove_thumb(device['id'], old_account)
+        except Exception as exc:
+            plog.exception(f'设备缩略图落盘失败: {exc}')
 
     try:
         await asyncio.to_thread(write)
@@ -279,28 +307,16 @@ def _check_render_access(request, plugin_name, route_path, group_id, img_format=
                          explicit_params=()):
     """路由内自校验：中间件对 `/device/**` 整体绕过，这里逐项补齐同口径判断。
 
-    与 `plugin_disable_middleware` 保持一致的几点：插件未启用 / 路由被禁用 / 用户组
-    无权访问一律拒绝；判定异常必须 fail-closed（宁可误拒也不放行）。
+    插件启用 / 路由启用 / 用户组插件·路由·参数权限统一走 `policy.service.ensure_render_access`
+    （策略路由也用同一份），判定异常必须 fail-closed（宁可误拒也不放行）。
+    输出格式：**设备请求的数组格式族一律放行**（黑名单 / 用户组 `format_*` 权限只约束
+    URL 请求），这里传 `device=True` 明确按设备取图口径校验。
     """
-    states = getattr(request.app.state, 'plugin_states', {}) or {}
-    if states.get(plugin_name) is not True:
-        raise AccessDeniedError('device.err_plugin_off', plugin=plugin_name)
-    disabled_routes = getattr(request.app.state, 'disabled_routes', set()) or set()
-    if route_path in disabled_routes:
-        raise AccessDeniedError('device.err_route_off', route=route_path)
-    if group_id is not None:
-        from modules.database.access import (
-            check_group_param_access, check_user_plugin_access, check_user_route_access)
-        if not check_user_plugin_access(group_id, plugin_name):
-            raise AccessDeniedError('api.err_no_plugin', plugin=plugin_name)
-        if not check_user_route_access(group_id, route_path):
-            raise AccessDeniedError('api.err_no_route', route=route_path)
-        for key in explicit_params:
-            if not check_group_param_access(group_id, key):
-                raise AccessDeniedError('api.err_group_param', key=key)
+    from modules.policy.service import ensure_render_access
+    ensure_render_access(request.app.state, group_id, plugin_name, route_path, explicit_params)
     if img_format:
         from modules.generate_views.image_output import check_format_allowed
-        check_format_allowed(img_format, group_id)
+        check_format_allowed(img_format, group_id, device=True)
 
 
 # ======================== 渲染项 ========================
@@ -352,8 +368,46 @@ async def _render(request, plugin_name, kind, size, params, img_format, group_id
     img = await render_view(
         request.app, plugin_name, kind, size, params, group_id,
         account_id=account_id, log_label='设备取图渲染失败')
+    # 设备取图：数组格式族不受格式黑名单 / 组格式权限约束（device=True）
     return await asyncio.to_thread(
-        save_image, img, img_format, [plugin_name, kind, size], group_id=group_id)
+        save_image, img, img_format, [plugin_name, kind, size], group_id=group_id, device=True)
+
+
+def _mark_cache_served(request):
+    """命中按需成品缓存：日志记 cache_hit，慢请求分位只留给真实渲染（与预渲染命中同口径）"""
+    try:
+        from modules.generate_views import render_metrics
+        render_metrics.mark_hit()
+    except Exception:
+        pass
+    try:
+        request.state.prerender_hit = True
+    except Exception:
+        pass
+
+
+async def _render_shared(request, plugin_name, route_path, kind, size, params, img_format,
+                         group_id, account_id):
+    """实时渲染，但同「路由 + 最终参数」的成品图在本进程内按短 TTL 复用。
+
+    只替代「渲染 + 编码」这一步：权限校验、计次额度、心跳与最近图片落盘都还在调用方，
+    因此额度照扣、面板照更新，只是不再为同一张图重复跑一遍 Pillow——没有配预渲染任务的
+    部署里，同一个视图被 N 台设备取 N 次，产出的字节完全一样。
+    """
+    from modules.prerender import ondemand
+
+    key = ondemand.key_for(plugin_name, route_path, kind, params)
+    hit = ondemand.get(key)
+    if hit is not None:
+        _mark_cache_served(request)
+        return Response(content=hit[0], media_type=hit[1])
+    response = await _render(request, plugin_name, kind, size, params, img_format,
+                             group_id, account_id)
+    body = getattr(response, 'body', b'') or b''
+    if body:
+        ondemand.put(key, body,
+                     response.headers.get('content-type') or 'application/octet-stream')
+    return response
 
 
 # ======================== 端点 ========================
@@ -721,20 +775,49 @@ async def device_image(request: Request):
                                 '该设备还没有配置渲染项', client_ip(request), _firmware(request))
         raise NotFoundError('api.err_no_item')
 
-    if str(task.get('route_kind') or 'view') != 'view':
-        raise ParamError('api.err_not_view_item')
-    plugin_name = str(task.get('plugin_name') or '')
-    route_path = str(task.get('route_path') or '')
-    size = str(task.get('size') or '')
-    if not plugin_name or not route_path or not size:
-        raise ParamError('api.err_item_incomplete')
-    kind = route_path.rstrip('/').split('/')[-1]
+    route_kind = str(task.get('route_kind') or 'view')
+    sleep_cap = None      # 策略任务：睡眠不超过下一个切换点（秒），到点立刻醒来换图
+    advance = True        # 多视图轮播推进：策略任务不推进（它自己按时间切）
+    if route_kind == 'policy':
+        from modules.policy import resolver as policy_resolver
+        from modules.policy import service as policy_service
+        if not int(task.get('policy_id') or 0):
+            raise ParamError('policy.err_incomplete')
+        policy = await asyncio.to_thread(policy_service.policy_for_device_task, task, device)
+        # 设备时区优先于策略时区；格式恒取设备调色板推导的 array 格式（设备只认位流）；
+        # 设备级反色只在开启时强制覆盖，关闭时不把策略自己配的反色抹掉
+        target = policy_service.resolve_target(
+            policy,
+            tz=(device.get('timezone') or None),
+            format_override=str(device.get('format') or ''),
+            device_invert=bool(device.get('invert')))
+        if target is None:
+            raise ParamError('policy.err_unavailable')
+        plugin_name = target['plugin_name']
+        route_path = target['route_path']
+        size = target['size']
+        kind = route_path.rstrip('/').split('/')[-1]
+        # 日志里要能看出设备这次实际取的是策略转发到的哪个插件路由
+        request.state.log_route = route_path
+        query, explicit_params = target['query'], target['explicit']
+        sleep_cap = policy_resolver.seconds_until(target['next_switch_at'], target['now_local'])
+        advance = False
+    else:
+        if route_kind != 'view':
+            raise ParamError('api.err_not_view_item')
+        plugin_name = str(task.get('plugin_name') or '')
+        route_path = str(task.get('route_path') or '')
+        size = str(task.get('size') or '')
+        if not plugin_name or not route_path or not size:
+            raise ParamError('api.err_item_incomplete')
+        kind = route_path.rstrip('/').split('/')[-1]
 
-    # 总日志里要能看出「设备这次请求的是哪个插件的哪条路由」：/device/image 只是入口，
-    # 真正渲染的内容由渲染项决定，这里把路由交给请求日志中间件
-    request.state.log_route = route_path
+        # 总日志里要能看出「设备这次请求的是哪个插件的哪条路由」：/device/image 只是入口，
+        # 真正渲染的内容由渲染项决定，这里把路由交给请求日志中间件
+        request.state.log_route = route_path
 
-    query, explicit_params = _task_query(task, device)
+        query, explicit_params = _task_query(task, device)
+
     from modules.prerender.params import resolve_view_params
     params = resolve_view_params(plugin_name, plugin_dir(plugin_name), size, query)
     img_format = params['fmt']
@@ -758,12 +841,13 @@ async def device_image(request: Request):
     from modules.prerender import store as prerender_store
     # 定时预渲染命中则直接复用成品图：设备侧与网页端共用同一份缓存键，
     # 不会出现「网页端命中、设备端却实时渲染」的双份开销。
+    # 未命中时走按需成品缓存（同参数的多台设备共用一次渲染，见 _render_shared）。
     try:
         response = await prerender_store.try_serve(
-            request, plugin_name, route_path, params, 'view', group_id)
+            request, plugin_name, route_path, params, 'view', group_id, device=True)
         if response is None:
-            response = await _render(request, plugin_name, kind, size, params,
-                                     img_format, group_id, account_id)
+            response = await _render_shared(request, plugin_name, route_path, kind, size,
+                                            params, img_format, group_id, account_id)
     except (ParamError, AccessDeniedError):
         # 权限 / 参数问题是配置错误，拿旧图顶上等于把问题藏起来：
         # 固件与面板都必须看到这次失败。
@@ -784,9 +868,14 @@ async def device_image(request: Request):
                             '', client_ip(request), _firmware(request))
     # 多视图轮播：**取图成功后**才推进游标——渲染失败 / 权限拒绝时下次还取同一项，
     # 否则一次坏配置会让设备在几张图之间来回跳过，问题反而看不清。
-    await asyncio.to_thread(store.advance_device_carousel, device['id'])
+    # 策略任务不参与轮播（它的切换由规则时间点决定，游标推不推都一样，但别让残留游标变动）。
+    if advance:
+        await asyncio.to_thread(store.advance_device_carousel, device['id'])
     sleep_seconds = jitter_sleep_seconds(
         compute_sleep_seconds(dict(device, last_seen_at=utc_now_iso())))
+    if sleep_cap is not None:
+        # 策略任务的睡眠截断到下一个切换点：到点必须醒来才能及时换图，不睡过界
+        sleep_seconds = max(1, min(int(sleep_seconds), int(sleep_cap)))
 
     body = getattr(response, 'body', b'') or b''
     if not body:

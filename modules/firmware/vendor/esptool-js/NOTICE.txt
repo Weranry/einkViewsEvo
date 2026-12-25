@@ -1,0 +1,4 @@
+esptool-js 0.4.5 (bundle.js)
+Source: https://www.npmjs.com/package/esptool-js
+License: Apache-2.0
+Used by the eInkViews firmware flasher page (/flash) for WebSerial flashing.

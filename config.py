@@ -35,12 +35,18 @@ AUTH_WHITELIST = [
     '/login',
     '/register',
     '/reset-password',
+    '/docs',
     '/explore',
+    '/flash',
+    '/api/firmware',
     '/healthz',
     '/metrics',
     '/public',
     '/favicon.ico',
     '/admin',
+    # 个人中心：与 /admin 同属「控制台页面」，页面自己按会话判定（未登录 302 /login）。
+    # 不放行会落到 evkey 分支——浏览器里没有 evkey，匿名访问会被拦成 401 而不是跳登录页
+    '/account',
     # 设备面：/device/** 自带 X-Device-Token 鉴权，且不属于任何账号的 evkey，
     # 走全站鉴权中间件会被当成未登录访客直接 401。放行不等于不设防——每条 /device
     # 路由内部都要自己复核令牌与用户组权限（见 modules/device/routes.py）。
@@ -82,7 +88,10 @@ RATE_LIMIT_WHITELIST = [
     '/login',
     '/register',
     '/reset-password',
+    '/docs',
     '/explore',
+    '/flash',
+    '/api/firmware',
     '/healthz',
     '/metrics',
     '/public',
@@ -141,6 +150,13 @@ AUDIT_LOG_MAX_ROWS = 5000
 AUDIT_LOG_RETENTION_DAYS = 30
 # 设备遥测保留天数（超过自动清理，0 = 不清理）
 DEVICE_TELEMETRY_RETENTION_DAYS = 30
+# 设备图片缓存上限（MB）：device_last/ 回退图与 device_thumbs/ 缩略图的总占用，
+# 超出后按文件最后修改时间淘汰最旧的设备（0 = 不限容量，仍会清理已解绑设备的残留）
+DEVICE_IMAGE_CACHE_MAX_MB = 512
+# 账号用量统计（account_stats，按 账号×插件×天 累积）保留天数；0 = 不清理
+ACCOUNT_STATS_RETENTION_DAYS = 180
+# 站内通知（notifications）保留天数；0 = 不清理。未读通知同样按创建时间回收
+NOTIFICATION_RETENTION_DAYS = 90
 
 #----------------------Auth 缓存----------------------------------------------#
 # 用户查询缓存 TTL（秒）
@@ -228,6 +244,15 @@ DEVICE_CLAIM_RATE_PER_MINUTE = 60
 # 睡眠抖动：在算出的间隔上做 ±N% 的随机偏移，避免大批设备在整点同时醒来。
 # 0 = 关闭。上限/下限仍按 DEVICE_MIN_SLEEP_SECONDS / DEVICE_MAX_SLEEP_SECONDS 钳制。
 DEVICE_SLEEP_JITTER_PCT = 5
+# 按需渲染的成品缓存：没有配预渲染任务时，同一「插件 + 路由 + 最终参数」的成品图在本进程
+# 内复用（一次实时渲染实测 12–40ms，纯 CPU/GIL）。TTL 单位秒，0 = 关闭。
+# TTL 不能省：视图可能依赖当前时间（时钟 / 日历 / 天气），缓存过久设备会一直显示旧图；
+# 默认 60 秒——设备下发间隔以分钟计，够把同一视图被多台设备反复渲染的重复工作合并掉。
+# 注意与 DEVICE_IMAGE_CACHE_MAX_MB 区分：那一项是磁盘上回退图 / 缩略图的容量上限。
+DEVICE_RENDER_CACHE_TTL = 60
+# 缓存字节预算（MB），超出按「最久未用」淘汰；h4xl 单张约 48KB，16MB 约 340 张。
+# 只作用于本实例：多实例部署时各实例各自缓存、各自淘汰（命中与否都不影响正确性）。
+DEVICE_RENDER_CACHE_MB = 16
 # 失败响应也要给设备一个「睡多久」的值，否则额度耗尽 / 没配渲染项时固件会热循环重试。
 # 401/403 用更长的值，避免令牌失效后每秒撞一次鉴权；429 用较短值，额度恢复后能尽快回连。
 DEVICE_ERROR_SLEEP_SECONDS = 300
@@ -364,3 +389,18 @@ ADMIN_STATUS_REFRESH = 10
 # 或直接指定 'zh-CN' / 'en'。改完即热生效（config_store 会把库里的值 setattr 回 config）。
 # 未迁移的分页正文仍是中文，按 tab 增量迁移，见 modules/i18n/
 LANG = 'auto'
+
+#----------------------功能开关-------------------------------------------------#
+# 个人中心「无设备体验」标签页（模拟屏）：关闭后标签页与 /admin/api/my/virtual/render
+# 都不存在。真机的设备 / 策略功能不受影响。只看这个开关，与运行模式无关。
+VIRTUAL_DEVICE_ENABLED = True
+
+#----------------------固件刷写（仅本地模式）-----------------------------------#
+# 首页页脚的「固件刷写」入口与 /flash 页面、/api/firmware/* 接口的总开关。
+# 只存在于有状态版（本地 dev / prod）；Vercel 无状态版没有该入口与路由。
+FIRMWARE_FLASH_ENABLED = True
+# 固件仓库源，支持三类写法：
+#   - GitHub 仓库简写 owner/repo（读取 https://<owner>.github.io/<repo>/manifest.json）
+#   - 完整的 manifest.json 地址或仓库站点根地址（自动补 manifest.json）
+#   - 本机 dist 目录或 manifest.json 的绝对路径
+FIRMWARE_REPO = 'Weranry/eInkViewsFirmware'

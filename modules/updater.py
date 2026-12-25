@@ -13,6 +13,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 
 from modules.utils import plog
 
@@ -37,6 +39,14 @@ _REQUIREMENTS_CANDIDATES = ('requirements-local.txt', 'requirements.txt')
 _FETCH_TIMEOUT = 120
 _GIT_TIMEOUT = 30
 _PIP_TIMEOUT = 900
+
+# 「检查更新」结果的内存缓存（秒）。`/admin/api/runtime` 每次打开「关于」页都会带上更新
+# 状态，而一次实时检查要跑 `git fetch`（网络，实测 1.9s，无网络时几十秒）。
+# 因此：页面打开只读缓存（`cached_check_update`），用户点「检查更新」才实时 fetch 并刷新缓存。
+# 缓存的是整份结果（含 fetch_failed 这类失败原因）：失败也缓存，避免每次开页都重等一遍。
+_CHECK_CACHE_SECONDS = 600
+_check_cache = {}      # (root, remote, branch) → (时间戳, 结果)
+_check_lock = threading.Lock()
 
 # 分支名白名单：只允许 git 分支名里的常规字符。`git fetch` / `git checkout` 会把以 `-`
 # 开头的参数当成选项，`..` 还能构造 rev 区间，所以这两个形态单独排除。
@@ -115,8 +125,8 @@ def _ref(remote, branch):
     return f'{remote}/{branch}'
 
 
-def check_update(root=None, remote='origin', branch=''):
-    """检查是否有更新。返回结构：
+def _check_update_uncached(root=None, remote='origin', branch=''):
+    """检查是否有更新（实时执行，含一次 `git fetch`）。返回结构：
 
     {available, reason, detail, branch, remote, local, remote_rev, local_subject, remote_subject, changed}
 
@@ -165,6 +175,38 @@ def check_update(root=None, remote='origin', branch=''):
         'remote_subject': _git_subject(root, ref),
         'changed': changed,
     }
+
+
+def _remember_check(root, remote, branch, result):
+    """记下本次结果供 `cached_check_update` 读取；键里的 remote/branch 可以被面板改来改去，
+    因此只保留最近几条，不做无界累积"""
+    key = (os.path.abspath(root or project_root()), remote, branch)
+    with _check_lock:
+        if len(_check_cache) >= 8:
+            _check_cache.clear()
+        _check_cache[key] = (time.time(), result)
+
+
+def check_update(root=None, remote='origin', branch=''):
+    """检查更新：实时跑一次 `git fetch`，成功后把结果写进缓存（供 `/api/runtime` 只读复用）"""
+    result = _check_update_uncached(root, remote, branch)
+    _remember_check(root, remote, branch, result)
+    return result
+
+
+def cached_check_update(root=None, remote='origin', branch=''):
+    """只读缓存：TTL 内返回上一次检查结果，没有 / 已过期返回 None。
+
+    绝不发起 git fetch——「关于」页打开时不该为了一行状态等一次网络往返。
+    """
+    key = (os.path.abspath(root or project_root()), remote, branch)
+    with _check_lock:
+        item = _check_cache.get(key)
+    if not item:
+        return None
+    if time.time() - item[0] > _CHECK_CACHE_SECONDS:
+        return None
+    return item[1]
 
 
 def _git_rev(root, ref):
@@ -397,6 +439,6 @@ async def maybe_run_scheduled_update(app):
 
 __all__ = [
     'FRAMEWORK_PATHS', 'project_root', 'is_git_repo', 'current_branch',
-    'check_update', 'apply_update', 'update_mode', 'update_settings',
+    'check_update', 'cached_check_update', 'apply_update', 'update_mode', 'update_settings',
     'maybe_run_scheduled_update',
 ]

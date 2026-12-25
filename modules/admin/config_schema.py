@@ -12,6 +12,10 @@
 """
 
 CONFIG_LABELS = {
+    # ---- 功能开关：整体功能的开 / 关。一项配置就决定一整块界面与接口是否存在，
+    #      所以单独成类放在最前，不必到各功能分类里去找 ----
+    'VIRTUAL_DEVICE_ENABLED':    {'label':'启用无设备体验','desc':'True=个人中心显示「无设备体验」标签页，可用模拟屏试渲染；False=隐藏该标签页并关闭模拟屏取图接口。真机与策略不受影响','category':'功能开关'},
+    'FIRMWARE_FLASH_ENABLED':    {'label':'启用固件刷写','desc':'True=首页页脚显示刷写入口并开放 /flash 与固件接口；False=隐藏入口并关闭页面与接口。仅本地部署（dev / prod）生效','category':'功能开关'},
     'DEFAULT_ROTATE':            {'label':'默认旋转角度','desc':'图片默认旋转角度（0/90/180/270）','category':'图像参数'},
     'DEFAULT_INVERT':            {'label':'默认反色','desc':'True=反色显示, False=正常','category':'图像参数'},
     'DEFAULT_JPEG_QUALITY':      {'label':'JPEG 质量','desc':'0-100，越高越清晰文件越大','category':'图像参数'},
@@ -21,6 +25,7 @@ CONFIG_LABELS = {
     'DEFAULT_IMAGE_FORMAT':      {'label':'默认输出格式','desc':'jpg / png / bmp / webp / tiff / gif','category':'图像参数'},
     'IMAGE_FORMAT_BLACKLIST':    {'label':'输出格式黑名单','desc':'禁止生成的图片格式，节省恶意请求开销','category':'图像参数'},
     'DEFAULT_TIMEZONE_OFFSET':   {'label':'默认时区偏移','desc':'小时，如中国=8，印度=5.5','category':'时区'},
+    'EDGE_CACHE_TTL':            {'label':'边缘缓存 TTL','desc':'秒；Vercel 边缘节点缓存设备出图的时长。命中缓存时函数不执行，也就不计鉴权、限流与日志。仅 Vercel 部署生效','category':'缓存'},
     'AUTH_ENABLE':               {'label':'启用鉴权','desc':'True=启用用户认证, False=跳过鉴权','category':'鉴权'},
     'AUTH_WHITELIST':            {'label':'鉴权白名单','desc':'免鉴权的路径前缀列表','category':'鉴权'},
     'EVKEY_APPROVAL_REQUIRED':   {'label':'EVkey 申请需审批','desc':'True=管理员审批后发放, False=自动批准','category':'鉴权'},
@@ -44,6 +49,11 @@ CONFIG_LABELS = {
     'AUDIT_LOG_MAX_ROWS':        {'label':'审计保留条数','desc':'审计日志最大条数，超出淘汰最旧记录（0=不限）','category':'统计'},
     'AUDIT_LOG_RETENTION_DAYS':  {'label':'审计保留天数','desc':'超过天数的审计日志自动清理（0=不限）','category':'统计'},
     'DEVICE_TELEMETRY_RETENTION_DAYS':{'label':'遥测保留天数','desc':'超过天数的设备遥测记录自动清理（0=不清理）','category':'统计'},
+    'DEVICE_IMAGE_CACHE_MAX_MB': {'label':'设备图片缓存上限','desc':'MB；device_last 回退图与 device_thumbs 缩略图的总占用上限，超出后按最久未更新淘汰整台设备的图片（0=不限容量，仍会清理已解绑设备的残留）。淘汰后设备渲染失败时不再回退旧图，后台缩略图缺失会从最近图片重新生成','category':'设备'},
+    'DEVICE_RENDER_CACHE_TTL':   {'label':'取图渲染缓存时长','desc':'秒；同「插件 + 路由 + 最终参数」的成品图在本进程内复用多久，命中时省掉一次完整渲染（实测一次 12–40ms）。0 = 关闭。缓存过久会让时钟 / 天气这类随时间变化的视图显示旧内容','category':'设备'},
+    'DEVICE_RENDER_CACHE_MB':    {'label':'取图渲染缓存上限','desc':'MB；按需渲染成品的内存缓存预算，超出按最久未用淘汰（0 = 关闭）。只作用于本实例，与磁盘上的回退图 / 缩略图容量上限互不影响','category':'设备'},
+    'ACCOUNT_STATS_RETENTION_DAYS':{'label':'账号用量保留天数','desc':'账号维度用量（账号×插件×天）超期自动清理；0=不清理','category':'统计'},
+    'NOTIFICATION_RETENTION_DAYS':{'label':'通知保留天数','desc':'站内通知超期自动清理（未读同样回收）；0=不清理','category':'统计'},
     'LOG_FILE':                  {'label':'进程日志文件','desc':'进程日志（启动提示/告警/异常堆栈）的文件出口；留空 = 只写 stdout。请求日志进数据库，不受此项影响','category':'统计'},
     'LOG_MAX_BYTES':             {'label':'日志文件上限','desc':'字节；单个进程日志文件超过该大小即轮转；0 = 不按大小轮转（一直追加）','category':'统计'},
     'LOG_BACKUP_COUNT':          {'label':'日志保留份数','desc':'轮转时保留 xxx.log.1 / .2 … 的份数；0 = 不留历史（超出即清空当前文件）','category':'统计'},
@@ -91,6 +101,20 @@ CONFIG_LABELS = {
     'UPDATE_REMOTE':             {'label':'git 远端名','desc':'默认 origin。更新从该远端拉取','category':'更新'},
     'UPDATE_BRANCH':             {'label':'更新分支','desc':'留空=当前所在分支','category':'更新'},
     'UPDATE_AUTO_TIMES':         {'label':'自动更新时刻','desc':'HH:MM，空格或逗号分隔可写多个（如 04:00 16:00）；按面板配置的时区解释，仅在更新模式为 auto 时生效','category':'更新'},
+    'FIRMWARE_REPO':             {'label':'固件仓库源','desc':'owner/repo（GitHub Pages 上的 manifest.json）、manifest.json 或站点根地址、或本机 dist 目录 / manifest.json 的绝对路径','category':'固件'},
+    # ---- 插件包安装上限：与「限流」里的请求体上限分开判定，单独成类，找的时候不用翻限流 ----
+    'PLUGIN_UPLOAD_MAX_MB':      {'label':'插件包大小上限','desc':'MB；上传安装的插件 zip 包上限，整个包会读进内存再解压校验。0 = 不限（不建议）','category':'插件'},
+    'PLUGIN_UNPACK_MAX_MB':      {'label':'插件解压后上限','desc':'MB；插件包解压后的总体积上限，防 zip bomb。0 = 不限（不建议）','category':'插件'},
+    # ---- 设备行为：休眠间隔的抖动 / 失败重试 / 电量与信号自适应，都是设备侧节奏 ----
+    'DEVICE_SLEEP_JITTER_PCT':   {'label':'休眠抖动','desc':'%；在算出的间隔上做上下随机偏移，避免大批设备在整点同时醒来。0 = 关闭，间隔仍受最短 / 最长下发间隔钳制','category':'设备'},
+    'DEVICE_ERROR_SLEEP_SECONDS':{'label':'失败重试间隔','desc':'秒；请求失败时回给设备的休眠时长，避免额度耗尽 / 没配渲染项的固件热循环重试','category':'设备'},
+    'DEVICE_AUTH_ERROR_SLEEP_SECONDS':{'label':'鉴权失败重试间隔','desc':'秒；令牌无效（401 / 403）时的休眠时长，比普通失败更长，避免每秒撞一次鉴权','category':'设备'},
+    'DEVICE_RATE_LIMIT_SLEEP_SECONDS':{'label':'限流重试间隔','desc':'秒；额度耗尽（429）时的休眠时长，取短值让额度恢复后能尽快回连','category':'设备'},
+    'DEVICE_LOW_BATTERY_MV':     {'label':'低电量阈值','desc':'毫伏；设备上报电压低于该值时把间隔乘以下面的低电量倍数。0 = 不判断（设备没上报电量时同样不参与）','category':'设备'},
+    'DEVICE_LOW_BATTERY_SLEEP_FACTOR':{'label':'低电量间隔倍数','desc':'低电量时把刷新间隔乘上这个系数（与弱信号倍数取较大值）','category':'设备'},
+    'DEVICE_WEAK_RSSI_DBM':      {'label':'弱信号阈值','desc':'dBm；设备上报信号低于该值（数值更小）时把间隔乘以下面的弱信号倍数。0 = 不判断','category':'设备'},
+    'DEVICE_WEAK_RSSI_SLEEP_FACTOR':{'label':'弱信号间隔倍数','desc':'弱信号时把刷新间隔乘上这个系数（与低电量倍数取较大值）','category':'设备'},
+    'DEVICE_IDEMPOTENCY_TTL_SECONDS':{'label':'幂等键保留时长','desc':'秒；同一个 Idempotency-Key 在这段时间内重试会拿到同一份响应，超时后按新请求处理','category':'设备'},
     # ---- 下面这些「高级」项不单独成类：未解锁时在各自分类里隐藏（前端按 ADV_HIDDEN_KEYS 过滤），
     #      解锁后就在原分类的原位出现 —— 菜单分类始终与普通视图一致 ----
     'DEVICE_APPROVAL_REQUIRED':  {'label':'设备签入需审批','desc':'True=用户输入配对码认领后需管理员审批, False=当场自动绑定（自动加入）','category':'鉴权'},
@@ -108,20 +132,37 @@ CONFIG_LABELS = {
     'ADVANCED_MODE_KEY':         {'label':'高级模式口令','desc':'在「关于」页输入它解锁隐藏的高级设置；改口令后需用新口令重新解锁','category':'管理面板'},
 }
 
+# 安全敏感配置项：只有内置兜底管理组的「系统主管理员」能写。
+# 后台分页权限把「配置接口」共享给了几乎所有分页（配置项本就按功能散落各处），
+# 若不单独收口，一个只被授予「缓存」分页的管理员也能改白名单/Redis/高级模式口令。
+SENSITIVE_KEYS = frozenset({
+    'AUTH_ENABLE', 'AUTH_WHITELIST', 'EVKEY_APPROVAL_REQUIRED',
+    'LOGIN_GUARD_ENABLE', 'LOGIN_MAX_FAILS', 'LOGIN_WINDOW_SECONDS',
+    'LOGIN_LOCK_SECONDS', 'LOGIN_GUARD_MAXSIZE', 'TRUST_PROXY_HEADERS',
+    'JWT_REMEMBER_DAYS', 'REGISTRATION_ENABLED', 'EVKEY_REGISTRATION_ENABLED',
+    'REGISTER_DEFAULT_GROUP_ID', 'METRICS_TOKEN', 'REDIS_URL',
+    'SHARED_KEY_PREFIX', 'ADVANCED_MODE_KEY', 'UPDATE_MODE',
+    'UPDATE_REMOTE', 'UPDATE_BRANCH',
+})
+
 # 分类名 → 稳定 slug
 CATEGORY_SLUGS = {
+    '功能开关': 'feature',
     '图像参数': 'image',
     '时区': 'timezone',
     '鉴权': 'auth',
     '缓存': 'cache',
     '限流': 'rate_limit',
     '并发': 'concurrency',
+    '设备': 'device',
+    '插件': 'plugin',
     '统计': 'stats',
     '定时': 'prerender',
     '管理面板': 'admin',
     '共享存储': 'shared',
     '备份': 'backup',
     '更新': 'update',
+    '固件': 'firmware',
 }
 
 __all__ = ['CONFIG_LABELS', 'CATEGORY_SLUGS']

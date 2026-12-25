@@ -14,19 +14,16 @@ from PIL import Image
 from modules.generate_views.palette_mapper import (
     CMODE_MODES, MAX_PALETTE_COLORS, map_palette)
 
-# format → canvas_factory.PALETTES 的键。色数决定位数：2 色 1bpp、3~4 色 2bpp、5~8 色 3bpp
-ARRAY_FORMATS = {
-    'array': 'bw',
-    'bwarray': 'bw',
-    'bwrarray': 'bwr',
-    'bwyarray': 'bwy',
-    'bwryarray': 'bwry',
-    '7carray': '7color',
-}
+# format → canvas_factory.PALETTES 的键：由统一调色板表的 `format` 字段派生，
+# 不在这里另抄一份格式清单。色数决定位数：2 色 1bpp、3~4 色 2bpp、5~8 色 3bpp
+from modules.generate_views.canvas_factory import PALETTE_SPECS
+
+ARRAY_FORMATS = {spec['format']: key for key, spec in PALETTE_SPECS.items()}
 
 # 别名 → 正式名。黑名单与用户组权限键都按正式名查，否则「禁了 format_array
 # 却能改用 bwarray 绕开」
 _ALIASES = {'bwarray': 'array'}
+ARRAY_FORMATS.setdefault('bwarray', 'bw')
 
 # 降级规则链：2bw 会把任何颜色压成白/黑，必须放最后，前面的 r2y / y2r 才有机会
 # 把红黄落进目标调色板。模式名仍以 palette_mapper.CMODE_MODES 为唯一来源。

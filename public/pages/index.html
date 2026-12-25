@@ -7,6 +7,20 @@
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <title>eInkViews</title>
     <style>
+        /* 全站守则：不出现滚动条 */
+        *,
+        *::before,
+        *::after {
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+
+        *::-webkit-scrollbar {
+            width: 0;
+            height: 0;
+            display: none;
+        }
+
         :root {
             --bg: #fafafa;
             --fg: #171717;
@@ -208,7 +222,7 @@
             font-weight: 500;
             font-size: 1rem;
             transition: background-color 0.15s, box-shadow 0.15s;
-            /* 等宽两枚：GitHub 带图标、Wiki 只有两个字，按内容排会一宽一窄对不齐，
+            /* 等宽两枚：GitHub 带图标、Docs 只有四个字母，按内容排会一宽一窄对不齐，
                索性给定宽，两个都窄于原先撑满容器的样子 */
             flex: 0 0 auto;
             width: 8.5rem;
@@ -370,59 +384,71 @@
             color: var(--blue);
             text-decoration: underline;
         }
+
+        /* 触屏 / 平板（<1024）：按钮可点高度不小于 44px，桌面版保持原样 */
+        @media (max-width: 1023.98px) {
+            .button {
+                min-height: 44px;
+            }
+        }
+
+        /* 手机 / 平板（<1024）：不再锁死视口高度，内容再长也能纵向滚动；左右留白与底部安全区按 4px 网格 */
+        @media (max-width: 1023.98px) {
+            html,
+            body {
+                position: static;
+                inset: auto;
+                height: auto;
+                min-height: 100%;
+                overflow: visible;
+                overscroll-behavior: auto;
+            }
+
+            body {
+                position: relative;
+                min-height: 100dvh;
+            }
+
+            body::before {
+                position: fixed;
+            }
+
+            .container {
+                flex: 1 0 auto;
+                min-height: 0;
+                overflow: visible;
+                padding-top: 48px;
+                padding-bottom: 32px;
+            }
+
+            .buttons {
+                gap: 12px;
+            }
+
+            .footer {
+                padding: 16px;
+                padding-bottom: calc(16px + env(safe-area-inset-bottom));
+                line-height: 1.6;
+            }
+
+            .footer a {
+                white-space: nowrap;
+            }
+        }
     </style>
 </head>
 
 <body>
-    <div class="container">
-        <div class="logo-container">
-            <div class="logo-bg">
-                <svg class="logo" xmlns="http://www.w3.org/2000/svg" width="150" height="150"
-                    viewBox="7 -3 128 161.6217803955078" fill="none">
-                    <path fill="#8A6DB1"
-                        d="M61 86.1962L26.5 106.115C22.5 108.424 17.5 105.537 17.5 100.919L17.5 61.0814C17.5 56.4626 22.5 53.5759 26.5 55.8853L61 75.8038C65 78.1133 65 83.8867 61 86.1962Z" />
-                    <path fill="#8A6DB1"
-                        d="M119 53.1962L84.5 73.1147C80.5 75.4241 75.5 72.5374 75.5 67.9186L75.5 28.0814C75.5 23.4626 80.5 20.5759 84.5 22.8853L119 42.8038C123 45.1132 123 50.8868 119 53.1962Z" />
-                    <path fill="#6E5494"
-                        d="M72.3109 27.8923L72.3109 67.7295C72.3109 72.3483 67.3109 75.235 63.3109 72.9256L28.8109 53.007C24.8109 50.6976 24.8109 44.9241 28.8109 42.6147L63.3109 22.6962C67.3109 20.3867 72.3109 23.2735 72.3109 27.8923Z" />
-                    <path fill="#6E5494"
-                        d="M72.3109 93.8923L72.3109 133.729C72.3109 138.348 67.3109 141.235 63.3109 138.926L28.8109 119.007C24.8109 116.698 24.8109 110.924 28.8109 108.615L63.3109 88.6962C67.3109 86.3867 72.3109 89.2735 72.3109 93.8923Z" />
-                    <circle cx="101" cy="96" r="12" fill="#5A4378" />
-                </svg>
-            </div>
-        </div>
-        <div class="title-row">
-            <span class="title">eInkViews<span class="title-badge">EVO</span></span>
-        </div>
-        <div class="subtitle"><!-- env-note:start -->eInkViews is working on <a href="https://vercel.com" target="_blank" rel="noopener noreferrer">Vercel</a><!-- env-note:end --></div>
-        <div class="buttons">
-            <a href="https://github.com/Weranry/eInkViewsEvo" class="button button-github" target="_blank"
-                rel="noopener noreferrer">
-                <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
-                    <path
-                        d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38
-                        0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53
-                        .63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95
-                        0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27
-                        1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95
-                        .29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
-                </svg>
-                GitHub
-            </a>
-            <a href="https://github.com/Weranry/eInkViewsEvo/wiki" class="button button-outline" target="_blank"
-                rel="noopener noreferrer">
-                Wiki
-            </a>
-        </div>
-    </div>
-    <div class="footer">
-        <span>
-            AGPL-3.0 &copy; <span id="year"></span>
+    <div class="container"><div class="logo-container"><div class="logo-bg"><svg class="logo" xmlns="http://www.w3.org/2000/svg" width="150" height="150" viewBox="7 -3 128 161.6217803955078" fill="none"><path fill="#8A6DB1" d="M61 86.1962L26.5 106.115C22.5 108.424 17.5 105.537 17.5 100.919L17.5 61.0814C17.5 56.4626 22.5 53.5759 26.5 55.8853L61 75.8038C65 78.1133 65 83.8867 61 86.1962Z"></path><path fill="#8A6DB1" d="M119 53.1962L84.5 73.1147C80.5 75.4241 75.5 72.5374 75.5 67.9186L75.5 28.0814C75.5 23.4626 80.5 20.5759 84.5 22.8853L119 42.8038C123 45.1132 123 50.8868 119 53.1962Z"></path><path fill="#6E5494" d="M72.3109 27.8923L72.3109 67.7295C72.3109 72.3483 67.3109 75.235 63.3109 72.9256L28.8109 53.007C24.8109 50.6976 24.8109 44.9241 28.8109 42.6147L63.3109 22.6962C67.3109 20.3867 72.3109 23.2735 72.3109 27.8923Z"></path><path fill="#6E5494" d="M72.3109 93.8923L72.3109 133.729C72.3109 138.348 67.3109 141.235 63.3109 138.926L28.8109 119.007C24.8109 116.698 24.8109 110.924 28.8109 108.615L63.3109 88.6962C67.3109 86.3867 72.3109 89.2735 72.3109 93.8923Z"></path><circle cx="101" cy="96" r="12" fill="#5A4378"></circle></svg></div></div><div class="title-row"><span class="title">eInkViews<span class="title-badge">EVO</span></span></div><div class="subtitle"><!-- env-note:start -->eInkViews is working on <a href="https://vercel.com" target="_blank" rel="noopener noreferrer">Vercel</a><!-- env-note:end --></div><div class="buttons"><a href="https://github.com/Weranry/eInkViewsEvo" class="button button-github" target="_blank" rel="noopener noreferrer"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38
+                0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53
+                .63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95
+                0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27
+                1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95
+                .29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg>GitHub</a><a href="/docs" class="button button-outline">Docs</a></div></div><div class="footer"><span>AGPL-3.0 &copy; <span id="year"></span>
             &middot; <a href="https://github.com/Weranry" target="_blank" rel="noopener noreferrer">Weranry</a>
-            <!-- nav-entry:start -->&middot; <a href="/explore">Plugin Explorer</a><!-- nav-entry:end -->
-            <!-- admin-entry:start --><!-- admin-entry:end -->
-        </span>
-    </div>
+            <!-- nav-entry:start -->&middot; <a href="/docs">Docs</a><!-- nav-entry:end -->
+            <!-- flash-entry:start --><!-- flash-entry:end -->
+            <!-- admin-entry:start --><!-- admin-entry:end --></span></div>
     <script>
         const sy = 2024, ny = new Date().getFullYear();
         document.getElementById('year').textContent = sy === ny ? sy : `${sy}-${ny}`;

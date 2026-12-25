@@ -59,6 +59,18 @@ def reset():
     _local.applying = False
 
 
+def _mark_docs_dirty(kind):
+    """权限 / 用户组变化会影响文档站上的「可用用户组」标签，给文档站打一个脏标记，
+    由它在下一次请求时做一次增量核对（内容没变就不落盘）。"""
+    if kind not in (ACCESS, GROUP):
+        return
+    try:
+        from modules.docs import state as docs_state
+        docs_state.mark_dirty()
+    except Exception:
+        pass
+
+
 def notify(kind):
     """声明某个 kind 的本地内存态变了，需要让其它实例也失效一次。
 
@@ -68,6 +80,7 @@ def notify(kind):
     """
     if kind not in KINDS or getattr(_local, 'applying', False):
         return
+    _mark_docs_dirty(kind)
     with _lock:
         _pending.add(kind)
     _schedule()
@@ -155,6 +168,7 @@ def apply_local(kind):
     if getattr(_local, 'applying', False):
         return
     _local.applying = True
+    _mark_docs_dirty(kind)
     try:
         if kind == AUTH:
             # 鉴权缓存：evkey → 账号、账号 id → 账号、有无用户身份

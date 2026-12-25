@@ -190,9 +190,16 @@ def register_plugins(app: FastAPI, plugins_dir='plugins'):
     ]
     result['total'] = len(plugin_names)
     if not hasattr(app.state, 'plugin_states'):
-        app.state.plugin_states = {}
+        # 插件启停同样落库，启动时读回来；否则重启后停用的插件会自己复活。
+        from modules.database.states import get_plugin_states
+        app.state.plugin_states = dict(get_plugin_states())
     if not hasattr(app.state, 'disabled_routes'):
-        app.state.disabled_routes = set()
+        # 启动时把库里 persisted 的停用记录放回内存：不做这步，重启后所有
+        # 手动关掉的路由会集体复活，前端就会表现为「关了没用」。
+        from modules.database.states import get_route_states
+        app.state.disabled_routes = {
+            path for path, on in get_route_states().items() if not on
+        }
     if not hasattr(app.state, 'request_counts'):
         app.state.request_counts = {}
     if not hasattr(app.state, 'plugin_routes'):

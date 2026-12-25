@@ -15,6 +15,7 @@
 前者必须同步执行以免闪白，后者本来就是给同页脚本读的内联数据。
 """
 import hashlib
+import os
 import re
 
 # 样式块可能带属性（media 等），整块抽走，换成等价的 <link>
@@ -30,6 +31,12 @@ _JS_TYPE = 'application/javascript; charset=utf-8'
 
 # name -> (content_type, text)
 _bundles = {}
+
+# React 构建产物（modules/admin_ui/web/，由 .trae/web 的 vite build 写出）：
+# 文件名本身带内容哈希，启动时整体读进内存；`/admin/web/<name>` 只按精确文件名查表，
+# 不接受任何路径片段，没有穿越面。
+_WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')
+_web_bundles = {}
 
 
 def _digest(text):
@@ -105,18 +112,44 @@ def externalize(html):
 
 
 def _precompute():
-    """启动期把每个页面的资源算好：渲染期只查表，多实例之间也不会各自算出不同的名字。"""
-    from modules.admin_ui.assemble import ADMIN_HTML
+    """启动期把每个页面的资源算好：渲染期只查表，多实例之间也不会各自算出不同的名字。
+
+    React 外壳的内联样式/脚本极少（主题初始化在 head、不抽取），这里主要覆盖
+    docs 站与认证页里仍存在的内联块；命中不了就保持内联，不会 404。
+    """
     from modules.admin_ui.shared_ui import apply_shared_ui
     from modules.admin_ui.templates import (
-        CHPASS_HTML, EXPLORE_HTML, LOGIN_HTML, REGISTER_HTML, RESET_HTML, USER_HTML)
+        CHPASS_HTML, FLASH_HTML, LOGIN_HTML, REGISTER_HTML, RESET_HTML)
 
-    for template in (ADMIN_HTML, USER_HTML, LOGIN_HTML, CHPASS_HTML,
-                     REGISTER_HTML, RESET_HTML, EXPLORE_HTML):
+    for template in (LOGIN_HTML, CHPASS_HTML, REGISTER_HTML, RESET_HTML, FLASH_HTML):
         _register_from_html(apply_shared_ui(template))
 
 
+def _load_web_bundles():
+    """读入 web/ 下的 React 构建产物（.js / .css），大小都有上限，放内存与 /assets 同口径。"""
+    if not os.path.isdir(_WEB_DIR):
+        return
+    for fn in sorted(os.listdir(_WEB_DIR)):
+        if fn.endswith('.js'):
+            ctype = _JS_TYPE
+        elif fn.endswith('.css'):
+            ctype = _CSS_TYPE
+        else:
+            continue
+        path = os.path.join(_WEB_DIR, fn)
+        if not os.path.isfile(path):
+            continue
+        with open(path, 'r', encoding='utf-8', newline='') as fh:
+            _web_bundles[fn] = (ctype, fh.read())
+
+
+def get_web_bundle(name):
+    """按精确文件名取 React 构建产物 (content_type, text)；不存在返回 None。"""
+    return _web_bundles.get(name or '')
+
+
 _precompute()
+_load_web_bundles()
 
 
-__all__ = ['externalize', 'get_bundle', 'is_asset_name']
+__all__ = ['externalize', 'get_bundle', 'is_asset_name', 'get_web_bundle']

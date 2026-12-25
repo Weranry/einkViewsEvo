@@ -12,6 +12,20 @@ import json
 from modules.database.core import _exec
 
 
+def prune_notifications(days):
+    """回收超过保留天数的站内通知（未读同样回收）；days <= 0 表示不清理"""
+    try:
+        days = int(days)
+    except (TypeError, ValueError):
+        return 0
+    if days <= 0:
+        return 0
+    import datetime
+    cutoff = (datetime.datetime.now(datetime.timezone.utc)
+              - datetime.timedelta(days=days)).strftime('%Y-%m-%d %H:%M:%S')
+    return _exec('DELETE FROM notifications WHERE created_at < ?', (cutoff,), commit=True, rowcount=True) or 0
+
+
 def _pack_payload(payload):
     if not payload:
         return '{}'
