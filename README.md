@@ -14,8 +14,8 @@ eInkViews 是为 Open ePaper Link 设计的墨水屏图像渲染与分发服务�
 ## 获取代码
 
 ```bash
-git clone https://github.com/Weranry/TestV.git
-cd TestV
+git clone https://github.com/Weranry/einkViewsEvo.git
+cd einkViewsEvo
 ```
 
 **从该地址克隆出来的目录 `origin` 即指向本仓库**，这也是面板内「自更新」（设置页「关于」的检查更新 / 更新并重启，见 [`.trae/wiki/部署.md`](.trae/wiki/部署.md)）能工作的前提：它要求工作目录是一个 git 检出，并从远端拉取框架更新。zip / Docker 分发版没有 `.git`，自更新不可用。

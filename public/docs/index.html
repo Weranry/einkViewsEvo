@@ -403,12 +403,12 @@ button{font:inherit;color:inherit}
 
 /* ---------- 左侧文件树栏 ---------- */
 .tree{width:252px;flex:none;display:flex;flex-direction:column;min-height:0;background:var(--d-surface);border-right:1px solid var(--d-line)}
-.tree-head{height:60px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px 0 16px;border-bottom:1px solid var(--d-line)}
-.tree-brand{display:flex;align-items:center;gap:8px;min-width:0;flex:1;min-height:44px;color:var(--fg);text-decoration:none;border-radius:6px}
+.tree-head{height:56px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px 0 24px;border-bottom:1px solid var(--d-line)}
+.tree-brand{display:flex;align-items:center;gap:8px;min-width:0;flex:1;min-height:32px;color:var(--fg);text-decoration:none;border-radius:6px}
 .tree-brand:hover{opacity:.75}
 .tree-brand:focus-visible{outline:2px solid var(--d-focus);outline-offset:2px}
 .tree-brand .logo-mark{width:26px;height:26px;flex:none}
-.tree-brand span{font-size:16px;font-weight:600;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tree-brand span{font-size:15px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tree-ver{flex:none;font-family:var(--mono);font-size:10px;line-height:1;color:var(--fg3);padding:4px 6px;border:1px solid var(--d-line);border-radius:4px}
 .tree-close{display:none;align-items:center;justify-content:center;width:44px;height:44px;flex:none;padding:0;border:0;border-radius:6px;background:transparent;color:var(--fg2);cursor:pointer}
 .tree-close:hover{background:var(--d-fill);color:var(--fg)}
@@ -437,7 +437,7 @@ button{font:inherit;color:inherit}
 
 /* ---------- 右侧主区域 ---------- */
 .shell{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
-.topbar{flex:none;height:60px;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--d-line);background:var(--d-surface)}
+.topbar{flex:none;height:56px;display:flex;align-items:center;gap:8px;padding:0 24px;border-bottom:1px solid var(--d-line);background:var(--d-surface)}
 .menu-btn{display:none;align-items:center;justify-content:center;width:44px;height:44px;flex:none;padding:0;border:1px solid var(--d-line);border-radius:6px;background:var(--d-surface);color:var(--fg2);cursor:pointer;transition:background-color .15s ease,border-color .15s ease}
 .menu-btn:hover{background:var(--d-fill);border-color:var(--d-line-2);color:var(--fg)}
 .menu-btn:focus-visible{outline:2px solid var(--d-focus);outline-offset:1px}
@@ -447,10 +447,10 @@ button{font:inherit;color:inherit}
 .crumbs a:hover{color:var(--fg)}
 .crumbs a:focus-visible{outline:2px solid var(--d-focus);outline-offset:2px;border-radius:4px}
 .crumbs .sep{color:var(--line-3,var(--d-line-3));flex:none}
-.crumbs .cur{color:var(--fg);font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.crumbs .cur{color:var(--fg);font-size:15px;font-weight:600;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis}
 .top-actions{display:flex;align-items:center;gap:8px;flex:none}
 .top-actions .ver{font-family:var(--mono);font-size:11px;color:var(--fg3);height:28px;display:inline-flex;align-items:center;padding:0 8px;border:1px solid var(--d-line);border-radius:4px}
-.top-actions .hd-lnk,.top-actions .lnk{display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 14px;border:1px solid var(--d-line);border-radius:6px;background:var(--d-surface);color:var(--fg);font-size:13px;font-weight:500;text-decoration:none;white-space:nowrap;transition:background-color .15s ease,border-color .15s ease}
+.top-actions .hd-lnk,.top-actions .lnk{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 12px;border:1px solid var(--d-line);border-radius:6px;background:var(--d-surface);color:var(--fg);font-size:13px;font-weight:500;text-decoration:none;white-space:nowrap;transition:background-color .15s ease,border-color .15s ease}
 .top-actions .hd-lnk:hover,.top-actions .lnk:hover{background:var(--d-fill);border-color:var(--d-line-2)}
 .top-actions .hd-lnk:focus-visible,.top-actions .lnk:focus-visible{outline:2px solid var(--d-focus);outline-offset:1px}
 .scroll{flex:1;min-height:0;overflow-y:auto;scroll-behavior:smooth}
@@ -553,7 +553,7 @@ button{font:inherit;color:inherit}
   html.nav-open{overflow:hidden}
   .tree{position:fixed;top:0;bottom:0;left:0;z-index:80;width:min(84vw,320px);max-width:320px;transform:translateX(-100%);visibility:hidden;overflow:hidden;box-shadow:var(--d-shadow-3);transition:transform .22s cubic-bezier(.2,.8,.2,1),visibility 0s linear .22s}
   .tree.open{transform:none;visibility:visible;transition:transform .22s cubic-bezier(.2,.8,.2,1),visibility 0s}
-  .tree-head{padding-top:env(safe-area-inset-top);height:calc(60px + env(safe-area-inset-top))}
+  .tree-head{padding-top:env(safe-area-inset-top);height:calc(56px + env(safe-area-inset-top))}
   .tree-close{display:inline-flex}
   .tree-foot{display:flex}
   .nav-backdrop{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.36)}
@@ -607,7 +607,7 @@ button{font:inherit;color:inherit}
   <aside class="tree" id="doc-tree" aria-label="文档文件树">
     <div class="tree-head">
       <a class="tree-brand" href="/"><svg class="logo-mark" viewBox="7 -3 128 161.6217803955078" width="20" height="20" aria-hidden="true" focusable="false"><path fill="#8A6DB1" d="M61 86.1962L26.5 106.115C22.5 108.424 17.5 105.537 17.5 100.919L17.5 61.0814C17.5 56.4626 22.5 53.5759 26.5 55.8853L61 75.8038C65 78.1133 65 83.8867 61 86.1962Z"/><path fill="#8A6DB1" d="M119 53.1962L84.5 73.1147C80.5 75.4241 75.5 72.5374 75.5 67.9186L75.5 28.0814C75.5 23.4626 80.5 20.5759 84.5 22.8853L119 42.8038C123 45.1132 123 50.8868 119 53.1962Z"/><path fill="#6E5494" d="M72.3109 27.8923L72.3109 67.7295C72.3109 72.3483 67.3109 75.235 63.3109 72.9256L28.8109 53.007C24.8109 50.6976 24.8109 44.9241 28.8109 42.6147L63.3109 22.6962C67.3109 20.3867 72.3109 23.2735 72.3109 27.8923Z"/><path fill="#6E5494" d="M72.3109 93.8923L72.3109 133.729C72.3109 138.348 67.3109 141.235 63.3109 138.926L28.8109 119.007C24.8109 116.698 24.8109 110.924 28.8109 108.615L63.3109 88.6962C67.3109 86.3867 72.3109 89.2735 72.3109 93.8923Z"/><circle cx="101" cy="96" r="12" fill="#5A4378"/></svg><span>eInkViews</span></a>
-      <span class="tree-ver">v1.0.51</span>
+      <span class="tree-ver">v1.0.61</span>
       <button type="button" class="tree-close" aria-label="关闭文件树">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
@@ -644,8 +644,8 @@ button{font:inherit;color:inherit}
 <li>支持 Vercel Serverless 部署</li>
 </ul>
 <h2 id="获取代码">获取代码</h2>
-<pre><code class="language-bash">git clone https://github.com/Weranry/TestV.git
-cd TestV
+<pre><code class="language-bash">git clone https://github.com/Weranry/einkViewsEvo.git
+cd einkViewsEvo
 </code></pre>
 <p><strong>从该地址克隆出来的目录 <code>origin</code> 即指向本仓库</strong>，这也是面板内「自更新」（设置页「关于」的检查更新 / 更新并重启，见 <a href=".trae/wiki/%E9%83%A8%E7%BD%B2.md"><code>.trae/wiki/部署.md</code></a>）能工作的前提：它要求工作目录是一个 git 检出，并从远端拉取框架更新。zip / Docker 分发版没有 <code>.git</code>，自更新不可用。</p>
 <h2 id="运行方式双入口">运行方式（双入口）</h2>
@@ -863,7 +863,11 @@ data/einkviews.db-shm    # 共享内存索引
 </tr>
 <tr>
 <td style="text-align:left" data-label="环境变量"><code>modules/device/thumbs.py</code></td>
-<td style="text-align:left" data-label="默认值">设备屏幕缩略图：<code>&lt;db目录&gt;/device_thumbs/device-&lt;id&gt;.webp</code> 写入 / 读取 / 删除，最长边 320 WebP q80，失败只记日志不向上抛</td>
+<td style="text-align:left" data-label="默认值">设备屏幕缩略图：<code>&lt;db目录&gt;/device_thumbs/&lt;account_id&gt;/device-&lt;id&gt;.webp</code> 写入 / 读取 / 删除，最长边 320 WebP q80，失败只记日志不向上抛</td>
+</tr>
+<tr>
+<td style="text-align:left" data-label="环境变量"><code>modules/device/image_cache.py</code></td>
+<td style="text-align:left" data-label="默认值">设备图片来源目录布局与容量治理：<code>device_last/&lt;account_id&gt;/</code> 与 <code>device_thumbs/&lt;account_id&gt;/</code>；旧版平铺文件归位、已解绑设备的孤儿清理、超过 <code>DEVICE_IMAGE_CACHE_MAX_MB</code> 时按最久未更新整台淘汰（连带缩略图与库里的 <code>last_image_path</code>）</td>
 </tr>
 </tbody>
 </table></div>
@@ -910,8 +914,9 @@ data/einkviews.db-shm    # 共享内存索引
 <h2 id="设备屏幕缩略图">设备屏幕缩略图</h2>
 <p>设备最近一次取到的图会顺手存一份小缩略图，个人中心的设备卡片直接显示「设备上现在是什么样」。</p>
 <ul>
-<li><strong>磁盘存图、库里只存版本</strong>：<code>&lt;db目录&gt;/device_thumbs/device-&lt;id&gt;.webp</code>，最长边 320、WebP q80（RGB）。<code>devices</code> 表不加 BLOB，只由既有 <code>last_image_path</code> / <code>last_image_etag</code> 序列化出 <code>thumb_version</code>（<code>last_image_etag</code> 去引号后取前 16 位）——不会随设备数量增长给数据库带来大字段压力。</li>
+<li><strong>磁盘存图、库里只存版本</strong>：<code>&lt;db目录&gt;/device_thumbs/&lt;account_id&gt;/device-&lt;id&gt;.webp</code>，最长边 320、WebP q80（RGB）。<code>devices</code> 表不加 BLOB，只由既有 <code>last_image_path</code> / <code>last_image_etag</code> 序列化出 <code>thumb_version</code>（<code>last_image_etag</code> 去引号后取前 16 位）——不会随设备数量增长给数据库带来大字段压力。</li>
 <li><strong>写入点</strong>：设备面 <code>_persist_last_image</code> 落盘最近图时同步写缩略图；删设备时连同缩略图文件一起删。写失败只记日志，不影响设备取图。</li>
+<li><strong>按账号分层 + 容量上限</strong>：回退图与缩略图都放在以 <code>account_id</code> 命名的子目录里（账号改名不影响，设备转移后自动落到新目录）。<code>device_last/</code> 与 <code>device_thumbs/</code> 的总占用超过 <code>DEVICE_IMAGE_CACHE_MAX_MB</code>（默认 512MB，0=不限）时，<code>image_cache.sweep()</code> 按文件最后修改时间从最旧的设备开始整台淘汰，并清空库里的 <code>last_image_path</code>；旧版平铺文件会在首轮整理时归位，已解绑设备的残留一并清掉。</li>
 <li><strong>接口</strong>：<code>GET /admin/api/my/devices/{id}/thumb?v=&lt;thumb_version&gt;</code>，权限与设备编辑面一致（被共享的设备也能看）。带 <code>ETag: &quot;t-&lt;version&gt;&quot;</code>，浏览器二次请求 <code>If-None-Match</code> 命中回 304；<code>Cache-Control: private, max-age=300, must-revalidate</code>；文件缺失但 <code>last_image_path</code> 还在时<strong>懒生成</strong>补一份；从未有过图的设备回 404（<code>account.dev_thumb_none</code>）。</li>
 <li><strong>卡片不白请求</strong>：<code>thumb_version</code> 为空时只显示虚线占位，不发请求；加载失败（<code>error</code> 捕获）退化为占位图。</li>
 </ul>
@@ -994,7 +999,7 @@ data/einkviews.db-shm    # 共享内存索引
 <li><strong>设备屏幕缩略图</strong>：设备每次取图顺手生成最长边 320 的 WebP 缩略图存磁盘，设备卡片直接显示最近画面（ETag / 304、可懒生成），数据库只存版本号。详见上文「设备屏幕缩略图」。</li>
 <li>配套的 <code>einkViews Lab</code>（本地可视化页面编辑器）已冻结为<strong>纯本地工具</strong>：用于在浏览器里拼页面、导出 JSON 交给 AI 生成真实插件，不再随主仓库演进；主仓库新增的能力（策略模式等）不需要它配合</li>
 </ul>
-</article><section class="plugins" id="plugin-index"><div class="secbar"><span class="secbar-t">插件文档</span><span class="secbar-c">共 14 个在运行</span></div><div class="grid"><a class="xcard" href="/docs/plugins/color_test"><span class="xname">color_test</span><p class="xdesc">7 色墨水屏测试：h4xl 七色色块与色名标注</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/color_test_4c"><span class="xname">color_test_4c</span><p class="xdesc">四色墨水屏信息屏：v5xl（272×792）热榜 / h5xl（792×272）天气面板，兼作白黑红黄发色校验</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/formula1"><span class="xname">formula1</span><p class="xdesc">F1 下场比赛信息：时间、地点、赛道图与周末赛程</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/github"><span class="xname">github</span><p class="xdesc">GitHub 用户状态与贡献图展示</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/lunar"><span class="xname">lunar</span><p class="xdesc">农历与黄历插件：本地计算公历 / 农历 / 干支 / 黄历宜忌并渲染到墨水屏</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/miniflux"><span class="xname">miniflux</span><p class="xdesc">Miniflux 未读看板：未读文章列表、最新未读摘要与订阅统计</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/mmc_calendar"><span class="xname">mmc_calendar</span><p class="xdesc">秒秒测日历：按频道号返回官方当天的日历图</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/openmeteo"><span class="xname">openmeteo</span><p class="xdesc">Open-Meteo 免密钥天气：实况、多日预报、自定义排版与 MCDU 数据页</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/plugin_template"><span class="xname">plugin_template</span><p class="xdesc">示例插件，演示视图 / JSON 路由的最小实现</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/schedule"><span class="xname">schedule</span><p class="xdesc">课程表插件：把本地课程表 JSON 渲染到墨水屏</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/steam"><span class="xname">steam</span><p class="xdesc">Steam 玩家统计：最近游玩、总时长、等级与昵称</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/weather_landscape"><span class="xname">weather_landscape</span><p class="xdesc">天气横向可视化插件</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/wikipedia"><span class="xname">wikipedia</span><p class="xdesc">中文维基百科首页摘要：正在发生/最近逝世、新闻动态、你知道吗与典范条目</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/zhihu"><span class="xname">zhihu</span><p class="xdesc">知乎日报：把当日标题与原文二维码渲染到墨水屏</p><span class="xmore">阅读文档 →</span></a></div></section></main>
+</article><section class="plugins" id="plugin-index"><div class="secbar"><span class="secbar-t">插件文档</span><span class="secbar-c">共 14 个在运行</span></div><div class="grid"><a class="xcard" href="/docs/plugins/color_test"><span class="xname">color_test</span><p class="xdesc">7 色墨水屏测试：h4xl 七色色块与色名标注</p><div class="xtags"><span class="chip">admin</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/color_test_4c"><span class="xname">color_test_4c</span><p class="xdesc">四色墨水屏信息屏：v5xl（272×792）热榜 / h5xl（792×272）天气面板，兼作白黑红黄发色校验</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/formula1"><span class="xname">formula1</span><p class="xdesc">F1 下场比赛信息：时间、地点、赛道图与周末赛程</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/github"><span class="xname">github</span><p class="xdesc">GitHub 用户状态与贡献图展示</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/lunar"><span class="xname">lunar</span><p class="xdesc">农历与黄历插件：本地计算公历 / 农历 / 干支 / 黄历宜忌并渲染到墨水屏</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/miniflux"><span class="xname">miniflux</span><p class="xdesc">Miniflux 未读看板：未读文章列表、最新未读摘要与订阅统计</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/mmc_calendar"><span class="xname">mmc_calendar</span><p class="xdesc">秒秒测日历：按频道号返回官方当天的日历图</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/openmeteo"><span class="xname">openmeteo</span><p class="xdesc">Open-Meteo 免密钥天气：实况、多日预报、自定义排版与 MCDU 数据页</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/plugin_template"><span class="xname">plugin_template</span><p class="xdesc">示例插件，演示视图 / JSON 路由的最小实现</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/schedule"><span class="xname">schedule</span><p class="xdesc">课程表插件：把本地课程表 JSON 渲染到墨水屏</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/steam"><span class="xname">steam</span><p class="xdesc">Steam 玩家统计：最近游玩、总时长、等级与昵称</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/weather_landscape"><span class="xname">weather_landscape</span><p class="xdesc">天气横向可视化插件</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/wikipedia"><span class="xname">wikipedia</span><p class="xdesc">中文维基百科首页摘要：正在发生/最近逝世、新闻动态、你知道吗与典范条目</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/zhihu"><span class="xname">zhihu</span><p class="xdesc">知乎日报：把当日标题与原文二维码渲染到墨水屏</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a></div></section></main>
         <aside class="toc" aria-label="本页目录">
           <div class="toc-h">本页目录</div>
           <nav class="toc-list"><a class="toc-l" href="#项目定位" data-toc-link>项目定位</a><a class="toc-l" href="#获取代码" data-toc-link>获取代码</a><a class="toc-l" href="#运行方式双入口" data-toc-link>运行方式（双入口）</a><a class="toc-l lv3" href="#runpy-本地完整版服务本地测试与生产共用" data-toc-link>run.py — 本地完整版服务（本地测试与生产共用）</a><a class="toc-l lv3" href="#apppy-专为-vercel-serverless-服务" data-toc-link>app.py — 专为 Vercel Serverless 服务</a><a class="toc-l" href="#鉴权说明" data-toc-link>鉴权说明</a><a class="toc-l" href="#mcp-接口给-ai-agent-用" data-toc-link>MCP 接口（给 AI Agent 用）</a><a class="toc-l" href="#代码结构关键模块" data-toc-link>代码结构（关键模块）</a><a class="toc-l" href="#内容策略聚合路由" data-toc-link>内容策略（聚合路由）</a><a class="toc-l" href="#无设备体验个人中心的虚拟设备" data-toc-link>无设备体验（个人中心的虚拟设备）</a><a class="toc-l" href="#设备屏幕缩略图" data-toc-link>设备屏幕缩略图</a><a class="toc-l" href="#测试" data-toc-link>测试</a><a class="toc-l" href="#核心特性" data-toc-link>核心特性</a><a class="toc-l" href="#plugin-index" data-toc-link>插件文档</a></nav>
