@@ -245,6 +245,23 @@ def _present_paths(root, ref):
     return [path for path in FRAMEWORK_PATHS if path in present]
 
 
+def _bad_requirement_lines(content):
+    """找出「两条依赖写在同一行」这类格式错误，返回 [(行号, 原文)]。
+
+    清单是一行一条，漏掉换行会把两条拼成一个包名（`a==1.2.3b==4.5.6`）。pip 只会报
+    `No matching distribution found for a==1.2.3b==4.5.6`，指向的是那个假包名，
+    完全看不出问题其实在清单里，所以更新前先在本地按行挡掉。
+    """
+    bad = []
+    for i, raw in enumerate(content.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith('#'):
+            continue
+        if line.count('==') > 1:
+            bad.append((i, line))
+    return bad
+
+
 def _install_requirements(root, ref, names):
     """按**远端版本**的依赖清单装依赖，语义是「先保证依赖装得上，再换代码」。
 
@@ -268,6 +285,9 @@ def _install_requirements(root, ref, names):
             code, content, _err = _run_git(root, ['show', f'{ref}:{name}'])
             if code != 0 or not content:
                 continue
+            bad = _bad_requirement_lines(content)
+            if bad:
+                return f'{name} 第 {bad[0][0]} 行把两条依赖写在同一行（漏了换行）：{bad[0][1][:80]}'
             path = os.path.join(tmpdir, name)
             with open(path, 'w', encoding='utf-8') as f:
                 f.write(content + '\n')
