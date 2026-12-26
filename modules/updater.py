@@ -1,4 +1,13 @@
-"""框架热更新：从 git 远端拉取新代码 → 只覆盖框架文件 → 按需装依赖。
+"""框架热更新：从 git 远端拉取新代码 → 覆盖框架文件 → 清掉上一版的残留 → 按需装依赖。
+
+一次更新做四件事，顺序不能换：
+
+1. 需要新依赖时**先**装（按远端那份清单），装不上就整体放弃，代码保持旧版；
+2. `git checkout <ref> -- <白名单>` 用远端内容覆盖框架文件；
+3. 删掉白名单里「远端已经没有」的文件——React 产物带 content hash，每版换名字，
+   只覆盖不删就会在 `modules/admin_ui/web` 里一代代堆积；
+4. `git reset --mixed <ref>` 把 HEAD 与索引推到远端（工作区文件不动）。不推 HEAD 的话
+   「本地提交」永远停在更新前的版本，面板会一直报有更新、影响文件数越滚越大。
 
 范围是刻意划死的：**只动框架与 requirements，不碰 `plugins/` 与 `data/`**。
 插件目录是使用方自己写/自己装的，`data/` 是运行数据（数据库、备份、上传），
@@ -30,6 +39,10 @@ FRAMEWORK_PATHS = (
     'requirements-local.txt',
     'public',
 )
+
+# 清残留的范围：只有 modules。public/ 里可能放着使用方自己的站点资源，删错就是事故；
+# 而「每次构建都换文件名」的垃圾只产生在 modules/admin_ui 下，清 modules 就够。
+_CLEAN_PATHS = ('modules',)
 
 # 依赖清单：requirements-local.txt 里有一行 `-r requirements.txt`，装上它就同时覆盖两者。
 # 它缺失（老版本仓库）时退回 requirements.txt。
@@ -318,6 +331,22 @@ def _install_requirements(root, ref, names):
         shutil.rmtree(tmpdir, ignore_errors=True)
 
 
+def _prune_removed(root):
+    """删掉清残留范围内「远端已经没有、工作区还留着」的文件，返回删掉的个数。
+
+    失败返回 None。只动 `_CLEAN_PATHS`，不碰 plugins/ 与 data/。不用 `-x`：
+    被 .gitignore 忽略的运行时文件（`__pycache__` 等）不属于「上一版留下的垃圾」。
+    """
+    code, out, _err = _run_git(root, ['clean', '-nd', '--'] + list(_CLEAN_PATHS))
+    if code != 0:
+        return None
+    count = len([line for line in out.splitlines() if line.strip()])
+    if not count:
+        return 0
+    code, _out, _err = _run_git(root, ['clean', '-fdq', '--'] + list(_CLEAN_PATHS))
+    return count if code == 0 else None
+
+
 def apply_update(root=None, remote='origin', branch='', download_only=False):
     """拉取更新并（可选）覆盖框架文件。
 
@@ -355,7 +384,23 @@ def apply_update(root=None, remote='origin', branch='', download_only=False):
     if code != 0:
         return _apply_result(info, success=False, reason='checkout_failed', detail=err)
 
+    # 清残留：远端这次删掉的文件必须跟着从工作区消失。React 产物带 content hash，
+    # 每版文件名都换，只覆盖不删的话 web/ 会一代代往下堆（线上实测堆到 20 个，正常 10 个）。
+    removed = _prune_removed(root)
+    if removed is None:
+        return _apply_result(info, success=False, reason='checkout_failed',
+                             detail='清理旧文件失败')
+
+    # 推进 HEAD：checkout 只改工作区，不动 HEAD。HEAD 不跟着走的话，「本地提交」会永远
+    # 停在更新前的版本——面板一直报「有可用更新」、影响文件数从那一版起越滚越大，
+    # 用户点一次「更新」等于把同一段历史重放一遍。reset --mixed 只改 HEAD 与索引，
+    # 工作区文件一个不碰，plugins/ 里用户删掉的插件也不会被复活。
+    code, _out, err = _run_git(root, ['reset', '--mixed', ref], timeout=_FETCH_TIMEOUT)
+    if code != 0:
+        return _apply_result(info, success=False, reason='checkout_failed', detail=err)
+
     plog.info(f'[更新] 已更新到 {ref} · {len(info["changed"])} 个文件'
+              + (f' · 清掉旧文件 {removed} 个' if removed else '')
               + (f' · 依赖已安装 {req_files}' if req_files else ''))
     return _apply_result(info, success=True, reason='updated', requirements=req_files)
 
