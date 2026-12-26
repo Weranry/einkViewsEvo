@@ -384,13 +384,6 @@ def apply_update(root=None, remote='origin', branch='', download_only=False):
     if code != 0:
         return _apply_result(info, success=False, reason='checkout_failed', detail=err)
 
-    # 清残留：远端这次删掉的文件必须跟着从工作区消失。React 产物带 content hash，
-    # 每版文件名都换，只覆盖不删的话 web/ 会一代代往下堆（线上实测堆到 20 个，正常 10 个）。
-    removed = _prune_removed(root)
-    if removed is None:
-        return _apply_result(info, success=False, reason='checkout_failed',
-                             detail='清理旧文件失败')
-
     # 推进 HEAD：checkout 只改工作区，不动 HEAD。HEAD 不跟着走的话，「本地提交」会永远
     # 停在更新前的版本——面板一直报「有可用更新」、影响文件数从那一版起越滚越大，
     # 用户点一次「更新」等于把同一段历史重放一遍。reset --mixed 只改 HEAD 与索引，
@@ -398,6 +391,15 @@ def apply_update(root=None, remote='origin', branch='', download_only=False):
     code, _out, err = _run_git(root, ['reset', '--mixed', ref], timeout=_FETCH_TIMEOUT)
     if code != 0:
         return _apply_result(info, success=False, reason='checkout_failed', detail=err)
+
+    # 清残留：远端这次删掉的文件必须跟着从工作区消失。React 产物带 content hash，
+    # 每版文件名都换，只覆盖不删的话 web/ 会一代代往下堆（线上实测堆到 20 个，正常 10 个）。
+    # 必须排在 reset 之后：checkout 只覆盖内容、不动索引，旧 chunk 此刻还算「跟踪文件」，
+    # clean 根本不碰；reset 把索引对齐到远端之后它们才成为未跟踪文件，这一步才删得掉。
+    removed = _prune_removed(root)
+    if removed is None:
+        return _apply_result(info, success=False, reason='checkout_failed',
+                             detail='清理旧文件失败')
 
     plog.info(f'[更新] 已更新到 {ref} · {len(info["changed"])} 个文件'
               + (f' · 清掉旧文件 {removed} 个' if removed else '')
