@@ -1173,7 +1173,16 @@ CATALOG = {
     # ---- 默认隐藏在「关于 → 高级模式」之后的设置项 ----
     # ---- 默认隐藏在「关于 → 高级模式」之后的设置项 ----
     # 分类名：中文键是稳定 id（前端据此分组），slug → 展示名
-    'config.cat.feature': '功能开关',
+    'config.cat.feature': '功能',
+    'config.cat.display': '显示',
+    # 语言候项的显示名（代码里存的仍是 auto / zh-CN / en）
+    'config.opt.auto': '自动',
+    'config.opt.zh': '简体中文',
+    'config.cat.access': '访问',
+    'config.cat.limit': '限制',
+    'config.cat.perf': '性能',
+    'config.cat.task': '任务',
+    'config.cat.data': '数据',
     'config.cat.image': '图像参数',
     'config.cat.timezone': '时区',
     'config.cat.auth': '鉴权',

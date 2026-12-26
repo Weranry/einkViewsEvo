@@ -12,7 +12,23 @@ router = APIRouter()
 # 配置项清单（键 / 中文标签 / 说明 / 分类）的唯一来源在 config_schema.py：
 # import / export / 面板渲染 / i18n 中文文案全部从那里派生，此处只做引用，
 # 避免「加了一项配置却漏改某个副本」。
-from modules.admin.config_schema import CONFIG_LABELS, CATEGORY_SLUGS as _CATEGORY_SLUGS, SENSITIVE_KEYS
+from modules.admin.config_schema import (
+    CONFIG_LABELS, CONFIG_GROUPS, CATEGORY_SLUGS as _CATEGORY_SLUGS, SENSITIVE_KEYS,
+)
+
+# 键 → 类内小节：分类内拆卡片用，顺序即 CONFIG_GROUPS 里的声明顺序
+_GROUPS_BY_KEY = {
+    k: g for groups in CONFIG_GROUPS.values() for g, keys in groups for k in keys
+}
+# 小节在分类内的序号 / 键在小节内的序号：前端据此排卡片与行，
+# 不再按字母序猜——字母序会把「默认 / 质量 / 格式」排成「格式 / 默认 / 质量」
+_GROUP_ORDER = {}
+_SORT_ORDER = {}
+for _groups in CONFIG_GROUPS.values():
+    for _gi, (_g, _keys) in enumerate(_groups):
+        for _ki, _k in enumerate(_keys):
+            _GROUP_ORDER[_k] = _gi
+            _SORT_ORDER[_k] = _ki
 
 # 只在有状态版（本地 dev / prod）存在的配置项：Vercel 侧没有 /flash 与 /api/firmware/*，
 # 这两项在那边既改不了什么、也没地方用，面板里不列（见 admin_config）
@@ -45,6 +61,9 @@ def _labels_with_options(lang=None):
         item['desc'] = t('config.desc.' + key, lang)
         slug = _CATEGORY_SLUGS.get(item['category'])
         item['category_label'] = t('config.cat.' + slug, lang) if slug else item['category']
+        item['group'] = _GROUPS_BY_KEY.get(key, '')
+        item['group_order'] = _GROUP_ORDER.get(key, 0)
+        item['sort'] = _SORT_ORDER.get(key, 0)
     return out
 
 

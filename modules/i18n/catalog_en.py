@@ -1379,7 +1379,16 @@ CATALOG = {
     'config.lbl.FIRMWARE_REPO': 'Firmware repository source',
     'config.desc.FIRMWARE_REPO': 'owner/repo (manifest.json on GitHub Pages), a full manifest.json or site root URL, or the absolute path of a local dist directory / manifest.json',
     # 分类名：中文键是稳定 id（前端据此分组），slug → 展示名
-    'config.cat.feature': 'Feature switches',
+    'config.cat.feature': 'Features',
+    'config.cat.display': 'Display',
+    # 语言候选的显示名；语言自称不译，中英界面都显示「简体中文」
+    'config.opt.auto': 'Auto',
+    'config.opt.zh': '简体中文',
+    'config.cat.access': 'Access',
+    'config.cat.limit': 'Limits',
+    'config.cat.perf': 'Performance',
+    'config.cat.task': 'Jobs',
+    'config.cat.data': 'Data',
     'config.cat.image': 'Image parameters',
     'config.cat.timezone': 'Timezone',
     'config.cat.auth': 'Authentication',
