@@ -394,7 +394,10 @@ def _import_config(app, payload, lang=None, allow_sensitive=True):
                 continue
             if field in _GROUP_INT_FIELDS:
                 num = _as_int(item[field])
-                if num is None or (field != 'max_evkeys' and num < 0):
+                # max_evkeys / max_devices 用 -1 表示不限（导出包里默认就是 -1），
+                # 其余限额字段 0 表示不限、不接受负数。
+                if num is None or (field == 'max_devices' and num < -1) \
+                        or (field not in ('max_evkeys', 'max_devices') and num < 0):
                     bad = t('config.err_field_invalid', lang, field=field)
                     break
                 changes[field] = num

@@ -515,6 +515,13 @@ TOOLS = {
 }
 
 
+# 日常管理工具（内容策略 / 预渲染 / 插件 / 公告 / 设备 / 观测 / 配置导出导入）
+# 放在末尾合并，同名的 list_prerender_tasks / run_prerender_task 用带后台权限校验的版本覆盖。
+from modules.mcp.admin_tools import ADMIN_TOOLS as _ADMIN_TOOLS  # noqa: E402
+
+TOOLS.update(_ADMIN_TOOLS)
+
+
 def tool_catalog():
     """tools/list 的返回项（剥掉 handler，只留协议字段）"""
     return [{'name': name, 'description': spec['description'],

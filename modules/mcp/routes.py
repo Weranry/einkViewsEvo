@@ -27,8 +27,11 @@ router = APIRouter()
 SUPPORTED_PROTOCOL_VERSIONS = ('2025-06-18', '2025-03-26', '2024-11-05')
 LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0]
 SERVER_INSTRUCTIONS = (
-    'eInkViews MCP 服务：可以让 AI 自己查插件与可选尺寸、渲染预览、给墨水屏设备设置显示内容。'
-    '所有工具都按 Bearer evkey 所属账号的权限执行。推荐顺序：list_views → render_preview → push_to_device。'
+    'eInkViews MCP 服务：可以查插件与可选尺寸、渲染预览、给墨水屏设备设置显示内容；'
+    '也可做日常管理：内容策略 CRUD/时刻预览、预渲染任务管理、插件启停重载/配置/路由测试、'
+    '公告与设备签入审批、状态/统计/日志读取、配置导出与导入预演。'
+    '所有工具都按 Bearer evkey 所属账号的权限执行，后台管理工具还会校验管理组与分页权限；'
+    '删除、清空、正式导入等操作需要显式传 confirm=true。'
 )
 
 
@@ -142,6 +145,9 @@ async def mcp_post(request: Request):
             'group_id': identity['group_id'],
             'account_name': identity['name'],
             'source': identity['source'],
+            'user': identity.get('user'),
+            'token': identity.get('token') or '',
+            'base_url': str(request.base_url),
         }
         started = time.perf_counter()
         is_error = False

@@ -40,6 +40,8 @@ async def resolve_mcp_identity(request):
                 'group_id': user.get('group_id'),
                 'name': str(user.get('name') or ''),
                 'source': 'evkey',
+                'user': user,
+                'token': token,
             }
 
     env_key = os.environ.get('EVKEY') or ''
@@ -48,4 +50,5 @@ async def resolve_mcp_identity(request):
     # 定长比较：避免逐字节泄露密钥前缀（同 auth.check_auth 口径）
     if not hmac.compare_digest(token.encode('utf-8'), env_key.encode('utf-8')):
         raise _unauthorized('evkey 无效')
-    return {'account_id': None, 'group_id': None, 'name': 'env', 'source': 'env'}
+    return {'account_id': None, 'group_id': None, 'name': 'env', 'source': 'env',
+            'user': None, 'token': token}
