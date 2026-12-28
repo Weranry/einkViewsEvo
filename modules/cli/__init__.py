@@ -9,13 +9,13 @@ import argparse
 import shlex
 import sys
 
-from modules.cli import cmd_data, cmd_ops, cmd_status, cmd_update, context, out
+from modules.cli import cmd_data, cmd_ops, cmd_self, cmd_status, cmd_update, context, out
 
 ENTRY = 'einkviews'
 
 # 顶级命令名：服务内控制台（run_core.console_listener）拿它判断「这行该不该转给 CLI」
 TOP_COMMANDS = ('status', 'doctor', 'update', 'svc', 'reload', 'plugin', 'cfg',
-                'cache', 'log', 'db', 'acct', 'code', 'docs', 'shell')
+                'cache', 'log', 'db', 'acct', 'code', 'docs', 'self', 'shell')
 
 
 def _group(sub, name, text):
@@ -142,6 +142,15 @@ def build_parser():
 
     p = sub.add_parser('docs', help='文档站，此处不重建')
     p.set_defaults(fn=cmd_ops.cmd_docs_rebuild)
+
+    se = _group(sub, 'self', '入口壳：einkviews 命令本身')
+    p = se.add_parser('status', help='壳文件在哪、存不存在、在不在 PATH')
+    p.set_defaults(fn=cmd_self.cmd_self_status)
+    p = se.add_parser('install', help='写壳并追加进用户 PATH')
+    p.set_defaults(fn=cmd_self.cmd_self_install)
+    p.add_argument('-f', '--force', action='store_true', help='内容一致也重写')
+    p = se.add_parser('uninstall', help='删掉壳')
+    p.set_defaults(fn=cmd_self.cmd_self_uninstall)
 
     p = sub.add_parser('shell', help='交互式会话，eink> 提示符')
     p.set_defaults(fn=None)

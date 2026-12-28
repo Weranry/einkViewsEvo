@@ -282,6 +282,10 @@ def run_server(mode):
     EINKVIEWS_START_TIME = utc_now_iso()
     plog.info(f'启动时间: {utc_string_to_local(EINKVIEWS_START_TIME)}')
 
+    # 入口壳：装一次 `einkviews`，之后任意目录直接敲。幂等，失败只记一行，不拦启动
+    from modules.cli import entry as cli_entry
+    cli_entry.ensure(log=plog.info)
+
     startup_start = time.time()
     try:
         app, plugin_result = create_app(mode=mode)

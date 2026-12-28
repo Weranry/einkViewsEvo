@@ -10,18 +10,21 @@ einkviews status          # 单次执行
 ```
 
 `einkviews` 是放进 PATH 里的壳，内部等价于 `python -B cli.py "$@"`；没装壳时直接用后者。
-Linux 放 `~/.local/bin/einkviews`：
 
-```bash
-printf '#!/bin/sh\nexec /home/weranry/projects/einkViewsEvo/.venv/bin/python -B /home/weranry/projects/einkViewsEvo/cli.py "$@"\n' > ~/.local/bin/einkviews
-chmod +x ~/.local/bin/einkviews
-```
-
-Windows 在 PATH 目录里放 `einkviews.cmd`，一行内容：
+壳由服务首次启动时自己写（`run.py` → `modules/cli/entry.py`，幂等），也可手动：
 
 ```
-"D:\Program Files\Development\Python\python.exe" -B "D:\Desktop\ePaper\einkViewsEvo\cli.py" %*
+einkviews self status       # 壳在哪、存不存在、在不在 PATH
+einkviews self install      # 写壳并追加进用户 PATH（-f 强制重写）
+einkviews self uninstall    # 删壳
 ```
+
+| 平台 | 壳位置 |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\eInkViews\bin\einkviews.cmd`，并追加进用户 PATH |
+| Linux | `~/.local/bin/einkviews`（一般已在 PATH，不在只提示不写 profile） |
+
+只追加 PATH 不动存量顺序；壳内容一致不重写；安装失败只记一行日志，不拦服务启动。
 
 服务内控制台（启动服务后在终端敲命令的那个 `>>>`）与这里共用同一份实现：
 `status` / `doctor` / `update` / `cfg` 这些命令在 `>>>` 下直接输入即可，参数照写。
@@ -55,6 +58,7 @@ Windows 在 PATH 目录里放 `einkviews.cmd`，一行内容：
 | `code list` | 激活码列表：用量、到期、状态 |
 | `code revoke <code>` | 停用某个激活码 |
 | `docs` | 文档站是随服务自动刷新的，这里只提示、不重建 |
+| `self status` / `self install` / `self uninstall` | 入口壳 `einkviews` 的状态、安装、卸载 |
 | `shell` | 交互式会话，一行一条，`exit` 退出 |
 
 参数用 `--help` 看，例：`einkviews update --help`。
