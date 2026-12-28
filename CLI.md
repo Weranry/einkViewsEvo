@@ -4,9 +4,23 @@
 所有写操作都先打印计划，加 `-y` 才真正落库或落盘。
 
 ```bash
-python -B cli.py --help          # 总览
-python -B cli.py status          # 一屏状态
-python -B cli.py shell           # 交互式，提示符 eink>
+einkviews                 # 不带参数进交互，提示符 eink>，exit 退出
+einkviews --help          # 总览
+einkviews status          # 单次执行
+```
+
+`einkviews` 是放进 PATH 里的壳，内部等价于 `python -B cli.py "$@"`；没装壳时直接用后者。
+Linux 放 `~/.local/bin/einkviews`：
+
+```bash
+printf '#!/bin/sh\nexec /home/weranry/projects/einkViewsEvo/.venv/bin/python -B /home/weranry/projects/einkViewsEvo/cli.py "$@"\n' > ~/.local/bin/einkviews
+chmod +x ~/.local/bin/einkviews
+```
+
+Windows 在 PATH 目录里放 `einkviews.cmd`，一行内容：
+
+```
+"D:\Program Files\Development\Python\python.exe" -B "D:\Desktop\ePaper\einkViewsEvo\cli.py" %*
 ```
 
 服务内控制台（启动服务后在终端敲命令的那个 `>>>`）与这里共用同一份实现：
@@ -43,14 +57,14 @@ python -B cli.py shell           # 交互式，提示符 eink>
 | `docs` | 文档站是随服务自动刷新的，这里只提示、不重建 |
 | `shell` | 交互式会话，一行一条，`exit` 退出 |
 
-参数用 `--help` 看，例：`python -B cli.py update --help`。
+参数用 `--help` 看，例：`einkviews update --help`。
 
 ## 常用流程
 
 ### 检查并应用更新
 
 ```bash
-python -B cli.py update check
+einkviews update check
 ```
 
 ```
@@ -65,7 +79,7 @@ spent    1.7s
 有更新时先预演，确认要覆盖哪些文件：
 
 ```bash
-python -B cli.py update apply --dry-run
+einkviews update apply --dry-run
 ```
 
 ```
@@ -79,7 +93,7 @@ python -B cli.py update apply --dry-run
 再执行并重启：
 
 ```bash
-python -B cli.py update apply -y --restart
+einkviews update apply -y --restart
 ```
 
 更新只覆盖白名单路径（`modules`、`public`、`run.py`、`app.py`、`config.py`、`requirements*.txt`），
@@ -89,7 +103,7 @@ python -B cli.py update apply -y --restart
 ### 排障
 
 ```bash
-python -B cli.py doctor
+einkviews doctor
 ```
 
 ```
@@ -107,9 +121,9 @@ python -B cli.py doctor
 ### 改配置
 
 ```bash
-python -B cli.py cfg get DEFAULT_ROTATE
-python -B cli.py cfg set DEFAULT_ROTATE 90 -y
-python -B cli.py svc restart
+einkviews cfg get DEFAULT_ROTATE
+einkviews cfg set DEFAULT_ROTATE 90 -y
+einkviews svc restart
 ```
 
 配置写的是库里的覆盖值，与面板「设置」页同一张表、同一套校验；写完需要重启服务生效。
@@ -117,8 +131,8 @@ python -B cli.py svc restart
 ### 备份
 
 ```bash
-python -B cli.py db backup -o data/backup-before-upgrade.db
-python -B cli.py db vacuum
+einkviews db backup -o data/backup-before-upgrade.db
+einkviews db vacuum
 ```
 
 ## 约定

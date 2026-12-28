@@ -11,7 +11,7 @@ import sys
 
 from modules.cli import cmd_data, cmd_ops, cmd_status, cmd_update, context, out
 
-ENTRY = 'python -B cli.py'
+ENTRY = 'einkviews'
 
 # 顶级命令名：服务内控制台（run_core.console_listener）拿它判断「这行该不该转给 CLI」
 TOP_COMMANDS = ('status', 'doctor', 'update', 'svc', 'reload', 'plugin', 'cfg',
@@ -26,7 +26,7 @@ def _group(sub, name, text):
 
 def build_parser():
     parser = argparse.ArgumentParser(
-        prog='cli.py',
+        prog='einkviews',
         description='eInkViews 管理命令',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog='''示例:
@@ -161,17 +161,21 @@ def top_help():
 def run(argv):
     context.ensure_path()
     parser = build_parser()
-    args = parser.parse_args(argv)
-    if not getattr(args, 'cmd', None):
-        parser.print_help()
-        return 2
-    fn = getattr(args, 'fn', None)
-    if fn is None:
-        # 组名后面没跟子命令：把该组的帮助打出来
-        parser.parse_args([args.cmd, '--help'])
-        return 2
     try:
+        args = parser.parse_args(argv)
+        if not getattr(args, 'cmd', None):
+            parser.print_help()
+            return 2
+        fn = getattr(args, 'fn', None)
+        if fn is None:
+            # 组名后面没跟子命令：把该组的帮助打出来
+            parser.parse_args([args.cmd, '--help'])
+            return 2
         return fn(args) or 0
+    except SystemExit as exc:
+        # argparse 的 --help 与用法错误都以 SystemExit 收场：转成返回值，
+        # 交互式里敲错一条命令不至于把整个 shell 带走
+        return int(exc.code or 0)
     except KeyboardInterrupt:
         print()
         return 1
@@ -183,7 +187,6 @@ def run(argv):
 def shell():
     """交互式：一行一条命令，`exit` / Ctrl-D 退出。"""
     context.ensure_path()
-    parser = build_parser()
     print('eink> 输入 help 看命令，exit 退出')
     while True:
         try:
@@ -196,18 +199,24 @@ def shell():
         if raw in ('exit', 'quit'):
             return 0
         if raw in ('help', '?'):
-            parser.print_help()
+            out.columns(top_help())
+            print()
+            out.note('直接写命令单次执行，如 update check；exit 退出')
             continue
         try:
             argv = shlex.split(raw)
         except ValueError as exc:
             print('参数解析失败：%s' % exc)
             continue
+        if argv and argv[0] not in TOP_COMMANDS:
+            out.fail("未知命令: '%s'，输入 help 看命令" % argv[0])
+            continue
         run(argv)
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    if argv and argv[0] == 'shell':
+    # 无参数直接进交互（与 redis-cli、mysql 一致）；--help 看命令
+    if not argv or argv[0] == 'shell':
         return shell()
     return run(argv)

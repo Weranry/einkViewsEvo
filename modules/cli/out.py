@@ -29,6 +29,16 @@ def paint(text, kind=''):
     return '\x1b[%sm%s\x1b[0m' % (code, text)
 
 
+def columns(items, indent='   '):
+    """两栏菜单：左列命令名，右列一行说明。"""
+    rows_ = [(str(k), str(v or '')) for k, v in items]
+    if not rows_:
+        return
+    width = max(len(k) for k, _ in rows_) + 3
+    for key, text in rows_:
+        print(('%s%-*s%s' % (indent, width, key, text)).rstrip())
+
+
 def kv(pairs, indent=''):
     """竖排键值：键左对齐成一列，值紧跟其后。
 

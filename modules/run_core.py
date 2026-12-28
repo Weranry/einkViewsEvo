@@ -48,15 +48,11 @@ def print_help():
         ('stats', '持久化统计'),
         ('exit', '退出'),
     ]
-    from modules.cli import top_help
-    rows_ops = top_help()
-    width = max(len(name) for name, _ in rows_local + rows_ops) + 3
+    from modules.cli import out as cli_out, top_help
     print('\n 可用命令:')
-    for name, text in rows_local:
-        print('   %-*s%s' % (width, name, text))
+    cli_out.columns(rows_local)
     print()
-    for name, text in rows_ops:
-        print('   %-*s%s' % (width, name, text))
+    cli_out.columns(top_help())
 
 
 def print_routes(app):

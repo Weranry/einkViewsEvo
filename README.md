@@ -91,7 +91,7 @@ Vercel 侧只需配置前两个（`EVKEY` 必填，`AUTH_ENABLE` 可选）：`PO
 
 ## 命令行（`cli.py`）
 
-进程外的管理入口，不用起服务、不用开面板就能看状态、查更新、重启、备份：`python -B cli.py status`、`doctor`、`update check|apply`、`svc restart`、`cfg get|set`、`db backup|vacuum`、`acct`、`code`，`python -B cli.py --help` 看全部。服务内控制台的 `>>>` 与它共用同一份实现。完整用法见 [CLI.md](CLI.md)（文档站里是 `/docs/cli` 单独一页）。
+进程外的管理入口，不用起服务、不用开面板就能看状态、查更新、重启、备份：`einkviews status`、`doctor`、`update check|apply`、`svc restart`、`cfg get|set`、`db backup|vacuum`、`acct`、`code`，`einkviews --help` 看全部。服务内控制台的 `>>>` 与它共用同一份实现。完整用法见 [CLI.md](CLI.md)（文档站里是 `/docs/cli` 单独一页）。
 
 ## MCP 接口（给 AI Agent 用）
 
