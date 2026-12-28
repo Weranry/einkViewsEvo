@@ -40,7 +40,10 @@ python -B cli.py shell           # 交互式，提示符 eink>
 | `acct passwd <name> -y` | 重置登录口令（运行时用 getpass 输入，不进 shell 历史） |
 | `code list` | 激活码列表：用量、到期、状态 |
 | `code revoke <code>` | 停用某个激活码 |
+| `docs` | 文档站是随服务自动刷新的，这里只提示、不重建 |
 | `shell` | 交互式会话，一行一条，`exit` 退出 |
+
+每条命令的参数用 `--help` 看，例：`python -B cli.py update --help`。服务内控制台同理，敲 `help update`。
 
 ## 常用流程
 

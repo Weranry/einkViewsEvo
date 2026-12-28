@@ -36,20 +36,29 @@ def startup_banner():
 
 
 def print_help():
+    """两段：进程内那几条（要 app 对象），运维那套（与 cli.py 同一份注册表）。"""
+    rows_local = [
+        ('help', '显示此帮助；`help <命令>` 看某条命令的全部参数'),
+        ('routes', '列出所有路由及其参数'),
+        ('plugins', '列出所有插件及其描述'),
+        ('config', '显示当前配置参数'),
+        ('auth', '显示鉴权状态与白名单'),
+        ('cache', '缓存统计（读进程内内存，等同 cache stat）'),
+        ('clearcache', '清空缓存（等同 cache clear）'),
+        ('stats', '显示持久化统计信息'),
+        ('exit', '停止服务并退出程序'),
+    ]
+    from modules.cli import top_help
+    rows_ops = top_help()
+    width = max(len(name) for name, _ in rows_local + rows_ops) + 3
     print('\n 可用命令:')
-    print('  help     - 显示此帮助信息')
-    print('  routes   - 列出所有路由及其参数')
-    print('  plugins  - 列出所有插件及其描述')
-    print('  config   - 显示当前配置参数')
-    print('  auth     - 显示鉴权状态与白名单')
-    print('  cache    - 显示缓存统计')
-    print('  clearcache - 清除所有缓存')
-    print('  stats    - 显示持久化统计信息')
-    print('  exit     - 退出程序')
-    print('\n 另有一整套运维命令，与 `python -B cli.py` 共用同一份实现：')
-    print('  status | doctor | update check|apply|history | svc status|restart|install')
-    print('  plugin list|on|off | cfg list|get|set | cache stat|clear | log tail|errors')
-    print('  db info|backup|vacuum | acct list|enable|disable|passwd | code list|revoke')
+    print('\n  进程内')
+    for name, text in rows_local:
+        print('   %-*s%s' % (width, name, text))
+    print('\n  运维（与 `python -B cli.py <命令>` 同一份实现，参数写法一致）')
+    for name, text in rows_ops:
+        print('   %-*s%s' % (width, name, text))
+    print('\n 子命令：`help update` 或 `update --help` 看该命令的完整用法')
 
 
 def print_routes(app):
@@ -185,6 +194,13 @@ def console_listener(app, plugin_result, server):
             cmd = raw.lower()
             if cmd == 'help':
                 print_help()
+            elif cmd.startswith('help '):
+                # help update / help db —— 直接展开该命令的 argparse 帮助
+                topic = raw.split(None, 1)[1].strip()
+                if topic.lower() == 'shell':
+                    print(' shell 只能在进程外启动：python -B cli.py shell')
+                elif not _run_cli(topic + ' --help'):
+                    print(f"未知命令: '{topic}', 输入 'help' 查看可用命令.")
             elif cmd == 'routes':
                 print_routes(app)
             elif cmd == 'plugins':
@@ -232,7 +248,11 @@ def _run_cli(line):
         return False
     if not argv or argv[0].lower() not in TOP_COMMANDS or argv[0].lower() == 'shell':
         return False
-    run(argv)
+    # argparse 打印完帮助会抛 SystemExit：这里必须接住，否则会把控制台线程带走
+    try:
+        run(argv)
+    except SystemExit:
+        pass
     return True
 
 
