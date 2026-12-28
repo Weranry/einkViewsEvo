@@ -49,7 +49,11 @@ _CLEAN_PATHS = ('modules',)
 _REQUIREMENTS_CANDIDATES = ('requirements-local.txt', 'requirements.txt')
 
 # git 命令超时（秒）：fetch 走网络，给宽一点；其余都是本地操作
-_FETCH_TIMEOUT = 120
+_FETCH_TIMEOUT = 25
+# 兜底那次带 TLS1.2 与低速阈值，链路更慢，多给一点时间
+_FETCH_TIMEOUT_TLS = 45
+# 覆盖与清理由 checkout/clean 完成，本地磁盘操作，跟网络无关，给足时间
+_APPLY_TIMEOUT = 120
 _GIT_TIMEOUT = 30
 _PIP_TIMEOUT = 900
 
@@ -163,17 +167,24 @@ def _check_update_uncached(root=None, remote='origin', branch=''):
         return _result(reason='invalid_target', detail=problem,
                        branch=branch, remote=remote)
 
-    code, _out, err = _run_git(root, ['fetch', '--prune', remote, branch], timeout=_FETCH_TIMEOUT)
+    # 本地信息不需要网络：先取出来，即使 fetch 失败面板也有东西可显示，
+    # 不必整页都是「-」
+    local = _git_rev(root, 'HEAD')
+    local_subject = _git_subject(root, 'HEAD')
+    here = {'branch': branch, 'remote': remote,
+            'local': local, 'local_subject': local_subject}
+
+    code, err, spent = _fetch(root, remote, branch)
     if code == -1:
-        return _result(reason='git_missing', branch=branch, remote=remote)
+        return _result(reason='git_missing', **here)
     if code != 0:
-        return _result(reason='fetch_failed', detail=err, branch=branch, remote=remote)
+        return _result(reason='fetch_failed',
+                       detail=f'{err}（{spent:.0f}s 后放弃）', **here)
 
     ref = _ref(remote, branch)
-    local = _git_rev(root, 'HEAD')
     remote_rev = _git_rev(root, ref)
     if not local or not remote_rev:
-        return _result(reason='fetch_failed', detail=err, branch=branch, remote=remote)
+        return _result(reason='fetch_failed', detail=err, **here)
 
     changed = _changed_files(root, ref)
     return {
@@ -184,10 +195,36 @@ def _check_update_uncached(root=None, remote='origin', branch=''):
         'remote': remote,
         'local': local,
         'remote_rev': remote_rev,
-        'local_subject': _git_subject(root, 'HEAD'),
+        'local_subject': local_subject,
         'remote_subject': _git_subject(root, ref),
         'changed': changed,
     }
+
+
+def _fetch(root, remote, branch):
+    """取远端：先直连，不行再带 TLS 兜底参数重试一次。返回 (code, 报错, 总耗时秒)。
+
+    国内机器连 GitHub 常见两种死法：TLS 握手被掐（GnuTLS -110）、或者速度低到
+    一直不返回。所以第二次显式指定 tls1.2 并设低速阈值，超时也更短；
+    两次都失败时把两段原因都带上，排障时能看出是卡在哪一步。
+    """
+    t0 = time.time()
+    code, _out, err = _run_git(root, ['fetch', '--prune', remote, branch],
+                               timeout=_FETCH_TIMEOUT)
+    if code == 0:
+        return 0, err, time.time() - t0
+
+    code2, _out2, err2 = _run_git(
+        root,
+        ['-c', 'http.sslVersion=tlsv1.2', '-c', 'http.lowSpeedLimit=1000',
+         '-c', 'http.lowSpeedTime=20', 'fetch', '--prune', remote, branch],
+        timeout=_FETCH_TIMEOUT_TLS,
+    )
+    if code2 == 0:
+        return 0, err2, time.time() - t0
+
+    detail = '；'.join(x for x in (err, err2) if x)
+    return (code2 if code2 not in (0,) else code), detail, time.time() - t0
 
 
 def _remember_check(root, remote, branch, result):
@@ -380,7 +417,7 @@ def apply_update(root=None, remote='origin', branch='', download_only=False):
     if not paths:
         return _apply_result(info, success=False, reason='checkout_failed',
                              detail='远端没有可更新的框架路径')
-    code, _out, err = _run_git(root, ['checkout', ref, '--'] + paths, timeout=_FETCH_TIMEOUT)
+    code, _out, err = _run_git(root, ['checkout', ref, '--'] + paths, timeout=_APPLY_TIMEOUT)
     if code != 0:
         return _apply_result(info, success=False, reason='checkout_failed', detail=err)
 
@@ -388,7 +425,7 @@ def apply_update(root=None, remote='origin', branch='', download_only=False):
     # 停在更新前的版本——面板一直报「有可用更新」、影响文件数从那一版起越滚越大，
     # 用户点一次「更新」等于把同一段历史重放一遍。reset --mixed 只改 HEAD 与索引，
     # 工作区文件一个不碰，plugins/ 里用户删掉的插件也不会被复活。
-    code, _out, err = _run_git(root, ['reset', '--mixed', ref], timeout=_FETCH_TIMEOUT)
+    code, _out, err = _run_git(root, ['reset', '--mixed', ref], timeout=_APPLY_TIMEOUT)
     if code != 0:
         return _apply_result(info, success=False, reason='checkout_failed', detail=err)
 
