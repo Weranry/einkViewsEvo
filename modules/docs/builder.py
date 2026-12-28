@@ -27,6 +27,9 @@ from modules.docs.render import render_markdown
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 README_PATH = os.path.join(PROJECT_ROOT, 'README.md')
+# 命令行手册：和 README 并列的第二篇项目文档，走同一套 Markdown → HTML 渲染，
+# 在文件树里单独占一条（`/docs/cli`），不塞进 README 里
+CLI_PATH = os.path.join(PROJECT_ROOT, 'CLI.md')
 LOCAL_OUT_DIR = os.path.join(PROJECT_ROOT, 'data', 'docs')
 STATIC_OUT_DIR = os.path.join(PROJECT_ROOT, 'public', 'docs')
 MANIFEST_NAME = '.manifest.json'
@@ -177,6 +180,8 @@ def collect_data(state, include_plugins=True, include_groups=True):
 
     project_text, project_meta = _read_text_file(README_PATH)
     project_html, project_toc = render_markdown(project_text)
+    cli_text, cli_meta = _read_text_file(CLI_PATH)
+    cli_html, cli_toc = render_markdown(cli_text)
 
     cards = []
     if include_plugins:
@@ -217,6 +222,9 @@ def collect_data(state, include_plugins=True, include_groups=True):
         'project_html': project_html,
         'project_toc': project_toc,
         'project_meta': project_meta,
+        'cli_html': cli_html,
+        'cli_toc': cli_toc,
+        'cli_meta': cli_meta,
         'cards': cards,
     }
 
@@ -264,6 +272,10 @@ def _file_tree(cards, active):
     cls = 'tree-file on' if active is None else 'tree-file'
     extra = ' aria-current="page"' if active is None else ''
     parts.append('<a class="%s" href="%s"%s><span class="tf-title">README.md</span></a>'
+                 % (cls, DOCS_HOME, extra))
+    cls = 'tree-file on' if active == 'cli' else 'tree-file'
+    extra = ' aria-current="page"' if active == 'cli' else ''
+    parts.append('<a class="%s" href="%s/cli"%s><span class="tf-title">CLI.md</span></a>'
                  % (cls, DOCS_HOME, extra))
     parts.append('</div></div>')
 
@@ -365,6 +377,18 @@ def render_index(data, include_groups=True):
                            append=[{'level': 2, 'id': 'plugin-index', 'text': '插件文档'}])
     return _page_shell('文档 · eInkViews', '<span class="cur">文档</span>',
                        _file_tree(cards, None), _toc_html(toc_items), main)
+
+
+def render_cli(data):
+    """命令行手册单独一页：正文来自 `CLI.md`，文件树里 CLI.md 高亮。"""
+    body = data.get('cli_html') or '<p class="empty">还没有 CLI.md。</p>'
+    main = ('<div class="kicker">命令行</div>'
+            '<article class="md">%s</article>') % body
+    toc_items = _toc_items(data.get('cli_toc'))
+    return _page_shell('命令行 · 文档 · eInkViews',
+                       '<a class="lnk" href="/docs">文档</a><span class="sep">/</span>'
+                       '<span class="cur">命令行</span>',
+                       _file_tree(data['cards'], 'cli'), _toc_html(toc_items), main)
 
 
 def render_plugin(card, data, include_groups=True):
@@ -505,6 +529,8 @@ def _fast_ok(manifest, state, include_plugins, include_groups):
         return False
     if not _source_matches(manifest.get('project'), README_PATH):
         return False
+    if not _source_matches(manifest.get('cli'), CLI_PATH):
+        return False
     plugins = manifest.get('plugins') or {}
     enabled = _enabled_plugin_names(state) if include_plugins else set()
     if set(plugins) != enabled:
@@ -526,6 +552,9 @@ def _rebuild(data, out, manifest, manifest_path, gen, include_plugins, include_g
         'cards': [[c['name'], c['sig']] for c in cards],
     }, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()
     page_keys = {'index.html': index_key}
+    page_keys['cli.html'] = hashlib.sha256(json.dumps({
+        'code': code, 'cli': data['cli_meta']['sha256'],
+    }, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()
     for card in cards:
         page_keys['plugins/%s.html' % card['name']] = hashlib.sha256(json.dumps({
             'code': code, 'card': card['sig'],
@@ -540,6 +569,8 @@ def _rebuild(data, out, manifest, manifest_path, gen, include_plugins, include_g
             continue
         if rel == 'index.html':
             rendered[rel] = render_index(data, include_groups)
+        elif rel == 'cli.html':
+            rendered[rel] = render_cli(data)
         else:
             name = rel[len('plugins/'):-len('.html')]
             card = next(c for c in cards if c['name'] == name)
@@ -574,6 +605,7 @@ def _rebuild(data, out, manifest, manifest_path, gen, include_plugins, include_g
         'include_groups': bool(include_groups),
         'project': {'sha256': data['project_meta']['sha256'],
                     **_stat_meta(README_PATH)},
+        'cli': {'sha256': data['cli_meta']['sha256'], **_stat_meta(CLI_PATH)},
         'plugins': {c['name']: {'sha256': c['readme_sha'],
                                 **_stat_meta(_plugin_readme_path(c['name']))}
                     for c in cards},
@@ -622,7 +654,8 @@ def generate_static(live=False, out_dir=None):
     app = create_app(mode='vercel')[0]
     out = os.path.abspath(out_dir or STATIC_OUT_DIR)
     data = collect_data(app.state, include_plugins=live, include_groups=False)
-    pages = {'index.html': _strip_local_blocks(render_index(data, include_groups=False))}
+    pages = {'index.html': _strip_local_blocks(render_index(data, include_groups=False)),
+             'cli.html': _strip_local_blocks(render_cli(data))}
     if live:
         for card in data['cards']:
             pages['plugins/%s.html' % card['name']] = _strip_local_blocks(

@@ -46,6 +46,10 @@ def print_help():
     print('  clearcache - 清除所有缓存')
     print('  stats    - 显示持久化统计信息')
     print('  exit     - 退出程序')
+    print('\n 另有一整套运维命令，与 `python -B cli.py` 共用同一份实现：')
+    print('  status | doctor | update check|apply|history | svc status|restart|install')
+    print('  plugin list|on|off | cfg list|get|set | cache stat|clear | log tail|errors')
+    print('  db info|backup|vacuum | acct list|enable|disable|passwd | code list|revoke')
 
 
 def print_routes(app):
@@ -176,7 +180,9 @@ def print_stats(app):
 def console_listener(app, plugin_result, server):
     while True:
         try:
-            cmd = input('>>> ').strip().lower()
+            # 保留原始大小写与参数：`cfg get DEFAULT_ROTATE` 这种要原样交给 CLI 层
+            raw = input('>>> ').strip()
+            cmd = raw.lower()
             if cmd == 'help':
                 print_help()
             elif cmd == 'routes':
@@ -207,9 +213,27 @@ def console_listener(app, plugin_result, server):
             elif cmd == '':
                 continue
             else:
-                print(f"未知命令: '{cmd}', 输入 'help' 查看可用命令.")
+                # 其余命令（status / doctor / update / cfg / db / acct …）与 `cli.py` 共用
+                # 同一套实现：这边只补了上面几条要拿 app 对象的进程内命令，
+                # 不另外维护第二份命令表
+                if not _run_cli(raw):
+                    print(f"未知命令: '{cmd}', 输入 'help' 查看可用命令.")
         except EOFError:
             break
+
+
+def _run_cli(line):
+    """把一行命令交给 `modules.cli`；认不出就返回 False，由调用方提示未知命令。"""
+    import shlex
+    from modules.cli import TOP_COMMANDS, run
+    try:
+        argv = shlex.split(line)
+    except ValueError:
+        return False
+    if not argv or argv[0].lower() not in TOP_COMMANDS or argv[0].lower() == 'shell':
+        return False
+    run(argv)
+    return True
 
 
 def refresh_docs_site(app):

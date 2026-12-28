@@ -38,6 +38,15 @@ async def docs_index(request: Request):
     return _file_response(os.path.join(builder.LOCAL_OUT_DIR, 'index.html'))
 
 
+@router.get('/docs/cli')
+async def docs_cli(request: Request):
+    ensure_for_app(request.app)
+    path = os.path.join(builder.LOCAL_OUT_DIR, 'cli.html')
+    if not os.path.isfile(path):
+        return PlainTextResponse('Not Found', status_code=404)
+    return _file_response(path)
+
+
 @router.get('/docs/plugins/{name}')
 async def docs_plugin(name: str, request: Request):
     if not _PLUGIN_RE.match(name):
