@@ -98,7 +98,7 @@ button{font:inherit;color:inherit}
 .top-actions .hd-lnk,.top-actions .lnk{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 12px;border:1px solid var(--d-line);border-radius:6px;background:var(--d-surface);color:var(--fg);font-size:13px;font-weight:500;text-decoration:none;white-space:nowrap;transition:background-color .15s ease,border-color .15s ease}
 .top-actions .hd-lnk:hover,.top-actions .lnk:hover{background:var(--d-fill);border-color:var(--d-line-2)}
 .top-actions .hd-lnk:focus-visible,.top-actions .lnk:focus-visible{outline:2px solid var(--d-focus);outline-offset:1px}
-.scroll{flex:1;min-height:0;overflow-y:auto;scroll-behavior:smooth}
+.scroll{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;scroll-behavior:smooth}
 .content{max-width:1120px;margin:0 auto;padding:40px 40px 72px;display:grid;grid-template-columns:minmax(0,1fr) 208px;gap:48px;align-items:start}
 .main{min-width:0;max-width:860px}
 .main [id]{scroll-margin-top:24px}
@@ -143,7 +143,7 @@ button{font:inherit;color:inherit}
 .none{padding:4px 0;font-size:12px;color:var(--fg3)}
 
 /* ---------- Markdown 正文 ---------- */
-.md{font-size:14px;line-height:1.75;color:var(--fg2);word-wrap:break-word;letter-spacing:-.003em;text-align:justify;text-justify:inter-ideograph}
+.md{font-size:14px;line-height:1.75;color:var(--fg2);word-wrap:break-word;letter-spacing:-.003em;text-align:left}
 .md>:first-child{margin-top:0}
 .md h1,.md h2,.md h3,.md h4,.md h5,.md h6{color:var(--fg);font-weight:600;scroll-margin-top:24px;text-align:left}
 .md h1{margin:0 0 16px;font-size:32px;line-height:1.2;letter-spacing:-.02em}
@@ -158,7 +158,7 @@ button{font:inherit;color:inherit}
 .md li{margin:4px 0}
 .md li::marker{color:var(--fg3)}
 .md hr{border:0;border-top:1px solid var(--d-line);margin:32px 0}
-.md code{font-family:var(--mono);font-size:12.5px;background:var(--d-fill-2);color:var(--fg);padding:1px 5px;border-radius:4px}
+.md code{font-family:var(--mono);font-size:12.5px;background:var(--d-fill-2);color:var(--fg);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere;word-break:break-word}
 .md pre{margin:0 0 16px;padding:16px;border:1px solid var(--d-line);border-radius:8px;background:var(--d-fill);overflow-x:auto;tab-size:2;text-align:left}
 .md pre code{display:block;padding:0;background:none;border-radius:0;font-size:13px;line-height:20px;white-space:pre}
 .md blockquote{margin:0 0 16px;padding:0 0 0 16px;border-left:2px solid var(--d-line-2);color:var(--fg2)}
@@ -168,7 +168,7 @@ button{font:inherit;color:inherit}
 .md table{display:table;width:100%;max-width:100%;border-collapse:collapse;border-spacing:0;table-layout:auto;margin:0 0 16px;font-size:13px;line-height:1.6;border:1px solid var(--d-line)}
 .md th,.md td{padding:8px 12px;border:1px solid var(--d-line);vertical-align:top;overflow-wrap:anywhere;word-break:normal}
 .md th{font-size:11px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--fg3);white-space:nowrap;background:var(--d-fill);text-align:left}
-.md td{background:transparent;text-align:justify;text-justify:inter-ideograph}
+.md td{background:transparent;text-align:left}
 .md td:first-child{overflow-wrap:break-word}
 .md td:first-child code{white-space:nowrap}
 .md th:not(:last-child),.md td:not(:last-child){min-width:128px}
@@ -232,6 +232,7 @@ button{font:inherit;color:inherit}
   .md td::before{content:attr(data-label);position:absolute;left:0;top:4px;width:96px;font-size:12px;font-weight:500;line-height:1.6;color:var(--fg3);white-space:normal;overflow-wrap:normal;word-break:normal}
   .md td:not([data-label]){padding-left:0}
   .md td:not([data-label])::before{display:none}
+  .md td:first-child code{white-space:normal}
   .md td code{word-break:normal;overflow-wrap:anywhere}
   .md pre{overflow-x:visible}
   .md pre code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}

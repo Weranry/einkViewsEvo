@@ -453,7 +453,7 @@ button{font:inherit;color:inherit}
 .top-actions .hd-lnk,.top-actions .lnk{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 12px;border:1px solid var(--d-line);border-radius:6px;background:var(--d-surface);color:var(--fg);font-size:13px;font-weight:500;text-decoration:none;white-space:nowrap;transition:background-color .15s ease,border-color .15s ease}
 .top-actions .hd-lnk:hover,.top-actions .lnk:hover{background:var(--d-fill);border-color:var(--d-line-2)}
 .top-actions .hd-lnk:focus-visible,.top-actions .lnk:focus-visible{outline:2px solid var(--d-focus);outline-offset:1px}
-.scroll{flex:1;min-height:0;overflow-y:auto;scroll-behavior:smooth}
+.scroll{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;scroll-behavior:smooth}
 .content{max-width:1120px;margin:0 auto;padding:40px 40px 72px;display:grid;grid-template-columns:minmax(0,1fr) 208px;gap:48px;align-items:start}
 .main{min-width:0;max-width:860px}
 .main [id]{scroll-margin-top:24px}
@@ -498,7 +498,7 @@ button{font:inherit;color:inherit}
 .none{padding:4px 0;font-size:12px;color:var(--fg3)}
 
 /* ---------- Markdown 正文 ---------- */
-.md{font-size:14px;line-height:1.75;color:var(--fg2);word-wrap:break-word;letter-spacing:-.003em;text-align:justify;text-justify:inter-ideograph}
+.md{font-size:14px;line-height:1.75;color:var(--fg2);word-wrap:break-word;letter-spacing:-.003em;text-align:left}
 .md>:first-child{margin-top:0}
 .md h1,.md h2,.md h3,.md h4,.md h5,.md h6{color:var(--fg);font-weight:600;scroll-margin-top:24px;text-align:left}
 .md h1{margin:0 0 16px;font-size:32px;line-height:1.2;letter-spacing:-.02em}
@@ -513,7 +513,7 @@ button{font:inherit;color:inherit}
 .md li{margin:4px 0}
 .md li::marker{color:var(--fg3)}
 .md hr{border:0;border-top:1px solid var(--d-line);margin:32px 0}
-.md code{font-family:var(--mono);font-size:12.5px;background:var(--d-fill-2);color:var(--fg);padding:1px 5px;border-radius:4px}
+.md code{font-family:var(--mono);font-size:12.5px;background:var(--d-fill-2);color:var(--fg);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere;word-break:break-word}
 .md pre{margin:0 0 16px;padding:16px;border:1px solid var(--d-line);border-radius:8px;background:var(--d-fill);overflow-x:auto;tab-size:2;text-align:left}
 .md pre code{display:block;padding:0;background:none;border-radius:0;font-size:13px;line-height:20px;white-space:pre}
 .md blockquote{margin:0 0 16px;padding:0 0 0 16px;border-left:2px solid var(--d-line-2);color:var(--fg2)}
@@ -523,7 +523,7 @@ button{font:inherit;color:inherit}
 .md table{display:table;width:100%;max-width:100%;border-collapse:collapse;border-spacing:0;table-layout:auto;margin:0 0 16px;font-size:13px;line-height:1.6;border:1px solid var(--d-line)}
 .md th,.md td{padding:8px 12px;border:1px solid var(--d-line);vertical-align:top;overflow-wrap:anywhere;word-break:normal}
 .md th{font-size:11px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--fg3);white-space:nowrap;background:var(--d-fill);text-align:left}
-.md td{background:transparent;text-align:justify;text-justify:inter-ideograph}
+.md td{background:transparent;text-align:left}
 .md td:first-child{overflow-wrap:break-word}
 .md td:first-child code{white-space:nowrap}
 .md th:not(:last-child),.md td:not(:last-child){min-width:128px}
@@ -587,6 +587,7 @@ button{font:inherit;color:inherit}
   .md td::before{content:attr(data-label);position:absolute;left:0;top:4px;width:96px;font-size:12px;font-weight:500;line-height:1.6;color:var(--fg3);white-space:normal;overflow-wrap:normal;word-break:normal}
   .md td:not([data-label]){padding-left:0}
   .md td:not([data-label])::before{display:none}
+  .md td:first-child code{white-space:normal}
   .md td code{word-break:normal;overflow-wrap:anywhere}
   .md pre{overflow-x:visible}
   .md pre code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
@@ -607,12 +608,12 @@ button{font:inherit;color:inherit}
   <aside class="tree" id="doc-tree" aria-label="文档文件树">
     <div class="tree-head">
       <a class="tree-brand" href="/"><svg class="logo-mark" viewBox="7 -3 128 161.6217803955078" width="20" height="20" aria-hidden="true" focusable="false"><path fill="#8A6DB1" d="M61 86.1962L26.5 106.115C22.5 108.424 17.5 105.537 17.5 100.919L17.5 61.0814C17.5 56.4626 22.5 53.5759 26.5 55.8853L61 75.8038C65 78.1133 65 83.8867 61 86.1962Z"/><path fill="#8A6DB1" d="M119 53.1962L84.5 73.1147C80.5 75.4241 75.5 72.5374 75.5 67.9186L75.5 28.0814C75.5 23.4626 80.5 20.5759 84.5 22.8853L119 42.8038C123 45.1132 123 50.8868 119 53.1962Z"/><path fill="#6E5494" d="M72.3109 27.8923L72.3109 67.7295C72.3109 72.3483 67.3109 75.235 63.3109 72.9256L28.8109 53.007C24.8109 50.6976 24.8109 44.9241 28.8109 42.6147L63.3109 22.6962C67.3109 20.3867 72.3109 23.2735 72.3109 27.8923Z"/><path fill="#6E5494" d="M72.3109 93.8923L72.3109 133.729C72.3109 138.348 67.3109 141.235 63.3109 138.926L28.8109 119.007C24.8109 116.698 24.8109 110.924 28.8109 108.615L63.3109 88.6962C67.3109 86.3867 72.3109 89.2735 72.3109 93.8923Z"/><circle cx="101" cy="96" r="12" fill="#5A4378"/></svg><span>eInkViews</span></a>
-      <span class="tree-ver">v1.0.61</span>
+      <span class="tree-ver">v1.0.79</span>
       <button type="button" class="tree-close" aria-label="关闭文件树">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </div>
-    <nav class="tree-scroll" aria-label="文档文件列表"><div class="tree-group"><button type="button" class="tree-folder" data-tree-toggle="project" aria-expanded="true"><svg class="tf-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg><span class="tf-name">项目文档</span></button><div class="tree-kids" data-tree-kids="project"><a class="tree-file on" href="/docs" aria-current="page"><span class="tf-title">README.md</span></a></div></div><div class="tree-group"><button type="button" class="tree-folder" data-tree-toggle="plugins" aria-expanded="true"><svg class="tf-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg><span class="tf-name">插件文档</span><span class="tf-count">14</span></button><div class="tree-kids" data-tree-kids="plugins"><a class="tree-file" href="/docs/plugins/color_test"><span class="tf-title">color_test</span></a><a class="tree-file" href="/docs/plugins/color_test_4c"><span class="tf-title">color_test_4c</span></a><a class="tree-file" href="/docs/plugins/formula1"><span class="tf-title">formula1</span></a><a class="tree-file" href="/docs/plugins/github"><span class="tf-title">github</span></a><a class="tree-file" href="/docs/plugins/lunar"><span class="tf-title">lunar</span></a><a class="tree-file" href="/docs/plugins/miniflux"><span class="tf-title">miniflux</span></a><a class="tree-file" href="/docs/plugins/mmc_calendar"><span class="tf-title">mmc_calendar</span></a><a class="tree-file" href="/docs/plugins/openmeteo"><span class="tf-title">openmeteo</span></a><a class="tree-file" href="/docs/plugins/plugin_template"><span class="tf-title">plugin_template</span></a><a class="tree-file" href="/docs/plugins/schedule"><span class="tf-title">schedule</span></a><a class="tree-file" href="/docs/plugins/steam"><span class="tf-title">steam</span></a><a class="tree-file" href="/docs/plugins/weather_landscape"><span class="tf-title">weather_landscape</span></a><a class="tree-file" href="/docs/plugins/wikipedia"><span class="tf-title">wikipedia</span></a><a class="tree-file" href="/docs/plugins/zhihu"><span class="tf-title">zhihu</span></a></div></div></nav>
+    <nav class="tree-scroll" aria-label="文档文件列表"><div class="tree-group"><button type="button" class="tree-folder" data-tree-toggle="project" aria-expanded="true"><svg class="tf-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg><span class="tf-name">项目文档</span></button><div class="tree-kids" data-tree-kids="project"><a class="tree-file on" href="/docs" aria-current="page"><span class="tf-title">README.md</span></a><a class="tree-file" href="/docs/cli"><span class="tf-title">CLI.md</span></a></div></div><div class="tree-group"><button type="button" class="tree-folder" data-tree-toggle="plugins" aria-expanded="true"><svg class="tf-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg><span class="tf-name">插件文档</span><span class="tf-count">14</span></button><div class="tree-kids" data-tree-kids="plugins"><a class="tree-file" href="/docs/plugins/color_test"><span class="tf-title">color_test</span></a><a class="tree-file" href="/docs/plugins/color_test_4c"><span class="tf-title">color_test_4c</span></a><a class="tree-file" href="/docs/plugins/formula1"><span class="tf-title">formula1</span></a><a class="tree-file" href="/docs/plugins/github"><span class="tf-title">github</span></a><a class="tree-file" href="/docs/plugins/lunar"><span class="tf-title">lunar</span></a><a class="tree-file" href="/docs/plugins/miniflux"><span class="tf-title">miniflux</span></a><a class="tree-file" href="/docs/plugins/mmc_calendar"><span class="tf-title">mmc_calendar</span></a><a class="tree-file" href="/docs/plugins/openmeteo"><span class="tf-title">openmeteo</span></a><a class="tree-file" href="/docs/plugins/plugin_template"><span class="tf-title">plugin_template</span></a><a class="tree-file" href="/docs/plugins/schedule"><span class="tf-title">schedule</span></a><a class="tree-file" href="/docs/plugins/steam"><span class="tf-title">steam</span></a><a class="tree-file" href="/docs/plugins/weather_landscape"><span class="tf-title">weather_landscape</span></a><a class="tree-file" href="/docs/plugins/wikipedia"><span class="tf-title">wikipedia</span></a><a class="tree-file" href="/docs/plugins/zhihu"><span class="tf-title">zhihu</span></a></div></div></nav>
     <div class="tree-foot">
       <a href="/">首页</a>
       
@@ -738,20 +739,22 @@ data/einkviews.db-shm    # 共享内存索引
 </thead>
 <tbody>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>dev</code>（<code>python -B run.py</code>）</td>
-<td style="text-align:left" data-label="默认值">强制 <code>False</code>，跳过鉴权（注入 dev 用户），方便本地调试</td>
+<td style="text-align:left" data-label="运行模式"><code>dev</code>（<code>python -B run.py</code>）</td>
+<td style="text-align:left" data-label="AUTH_ENABLE">强制 <code>False</code>，跳过鉴权（注入 dev 用户），方便本地调试</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>prod</code>（<code>python -B run.py -prod</code>）</td>
-<td style="text-align:left" data-label="默认值">默认 <code>True</code>，可用环境变量 <code>AUTH_ENABLE=0</code> 关闭</td>
+<td style="text-align:left" data-label="运行模式"><code>prod</code>（<code>python -B run.py -prod</code>）</td>
+<td style="text-align:left" data-label="AUTH_ENABLE">默认 <code>True</code>，可用环境变量 <code>AUTH_ENABLE=0</code> 关闭</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>vercel</code>（<code>app.py</code>）</td>
-<td style="text-align:left" data-label="默认值">默认 <code>True</code>，可用环境变量 <code>AUTH_ENABLE=0</code> 关闭</td>
+<td style="text-align:left" data-label="运行模式"><code>vercel</code>（<code>app.py</code>）</td>
+<td style="text-align:left" data-label="AUTH_ENABLE">默认 <code>True</code>，可用环境变量 <code>AUTH_ENABLE=0</code> 关闭</td>
 </tr>
 </tbody>
 </table></div>
 <p>启用鉴权后的校验顺序：数据库用户（账号下的 evkey）→ 环境变量 <code>EVKEY</code>。本地模式若数据库里已有账号，则优先按数据库匹配；Vercel 模式不查库，直接比对 <code>EVKEY</code> 环境变量。</p>
+<h2 id="命令行clipy">命令行（<code>cli.py</code>）</h2>
+<p>进程外的管理入口，不用起服务、不用开面板就能看状态、查更新、重启、备份。服务首次启动会自动把 inkviews 装进 PATH，之后任意目录直接敲：<code>einkviews status</code>、<code>doctor</code>、<code>update check|apply</code>、<code>svc restart</code>、<code>cfg get|set</code>、<code>db backup|vacuum</code>、<code>acct</code>、<code>code</code>，<code>einkviews --help</code> 看全部。服务内控制台的 <code>&gt;&gt;&gt;</code> 与它共用同一份实现。完整用法见 <a href="CLI.md">CLI.md</a>（文档站里是 <code>/docs/cli</code> 单独一页）。</p>
 <h2 id="mcp-接口给-ai-agent-用">MCP 接口（给 AI Agent 用）</h2>
 <p><code>POST /mcp</code>（Streamable HTTP，JSON-RPC 2.0 最小子集：<code>initialize</code> / <code>notifications/*</code> / <code>ping</code> / <code>tools/list</code> / <code>tools/call</code>，无状态、不提供 SSE，<code>GET /mcp</code> 回 405）。手写实现，不引第三方依赖；代码在 <code>modules/mcp/</code>（<code>routes.py</code> 协议外壳与限流/审计、<code>auth.py</code> 鉴权、<code>tools.py</code> 工具集）。</p>
 <ul>
@@ -770,104 +773,108 @@ data/einkviews.db-shm    # 共享内存索引
 </thead>
 <tbody>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/app_core.py</code></td>
-<td style="text-align:left" data-label="默认值">FastAPI 应用组装、插件注册、中间件链（本地模式下只负责编排，持久化细节委托给 lifecycle）</td>
+<td style="text-align:left" data-label="模块"><code>modules/app_core.py</code></td>
+<td style="text-align:left" data-label="职责">FastAPI 应用组装、插件注册、中间件链（本地模式下只负责编排，持久化细节委托给 lifecycle）</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/lifecycle.py</code></td>
-<td style="text-align:left" data-label="默认值">本地模式的持久化生命周期：建库、加载权限缓存、登记启动会话、统计刷盘、退出收尾</td>
+<td style="text-align:left" data-label="模块"><code>modules/lifecycle.py</code></td>
+<td style="text-align:left" data-label="职责">本地模式的持久化生命周期：建库、加载权限缓存、登记启动会话、统计刷盘、退出收尾</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/config_store.py</code></td>
-<td style="text-align:left" data-label="默认值">全局配置覆盖的读写：数据库中的覆盖项 ↔ 运行中的 <code>config</code> 模块</td>
+<td style="text-align:left" data-label="模块"><code>modules/config_store.py</code></td>
+<td style="text-align:left" data-label="职责">全局配置覆盖的读写：数据库中的覆盖项 ↔ 运行中的 <code>config</code> 模块</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/database/</code></td>
-<td style="text-align:left" data-label="默认值">全部 SQLite 访问（按领域拆分为 core/accounts/groups/access/states/stats/logs/applications/activations/quotas/announcements/membership 子模块，含公共查询函数与权限缓存）</td>
+<td style="text-align:left" data-label="模块"><code>modules/database/</code></td>
+<td style="text-align:left" data-label="职责">全部 SQLite 访问（按领域拆分为 core/accounts/groups/access/states/stats/logs/applications/activations/quotas/announcements/membership 子模块，含公共查询函数与权限缓存）</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/auth/auth.py</code></td>
-<td style="text-align:left" data-label="默认值">JWT 会话与鉴权流程、鉴权缓存</td>
+<td style="text-align:left" data-label="模块"><code>modules/auth/auth.py</code></td>
+<td style="text-align:left" data-label="职责">JWT 会话与鉴权流程、鉴权缓存</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/cache/cache.py</code></td>
-<td style="text-align:left" data-label="默认值">字体 LRU 缓存（图片不进池，<code>get_image</code> 只做实时解码）</td>
+<td style="text-align:left" data-label="模块"><code>modules/cache/cache.py</code></td>
+<td style="text-align:left" data-label="职责">字体 LRU 缓存（图片不进池，<code>get_image</code> 只做实时解码）</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/admin_routes.py</code></td>
-<td style="text-align:left" data-label="默认值">管理面板路由聚合层（<code>router</code> 加 <code>/admin</code> 前缀后 include 各领域子路由）</td>
+<td style="text-align:left" data-label="模块"><code>modules/admin_routes.py</code></td>
+<td style="text-align:left" data-label="职责">管理面板路由聚合层（<code>router</code> 加 <code>/admin</code> 前缀后 include 各领域子路由）</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/admin/</code></td>
-<td style="text-align:left" data-label="默认值">管理面板 API 按领域拆分：<code>common</code>（共享工具）/<code>status_routes</code>/<code>plugin_routes</code>/<code>config_routes</code>/<code>user_routes</code>/<code>announce_routes</code>（站内信）/<code>log_routes</code>/<code>prerender_routes</code>/<code>backup_routes</code>（整库下载与恢复）/<code>api_docs_routes</code>（接口清单，替代 prod 下打不开的 <code>/docs</code>）/<code>auth_routes</code>/<code>page_routes</code>/<code>tab_access</code>（后台分页 → 管理接口映射，供管理组分页级授权）；只做参数校验与响应组装，SQL 一律下沉到 database</td>
+<td style="text-align:left" data-label="模块"><code>modules/admin/</code></td>
+<td style="text-align:left" data-label="职责">管理面板 API 按领域拆分：<code>common</code>（共享工具）/<code>status_routes</code>/<code>plugin_routes</code>/<code>config_routes</code>/<code>user_routes</code>/<code>announce_routes</code>（站内信）/<code>log_routes</code>/<code>prerender_routes</code>/<code>backup_routes</code>（整库下载与恢复）/<code>api_docs_routes</code>（接口清单，替代 prod 下打不开的 <code>/docs</code>）/<code>auth_routes</code>/<code>page_routes</code>/<code>tab_access</code>（后台分页 → 管理接口映射，供管理组分页级授权）；只做参数校验与响应组装，SQL 一律下沉到 database</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/shared/</code></td>
-<td style="text-align:left" data-label="默认值">跨实例共享状态（<strong>仅在配置 <code>REDIS_URL</code> 时启用</strong>）：<code>backend.py</code>（统一接口 + <code>get_backend()</code>，Redis 不可用即回落 <code>memory</code>）/<code>memory.py</code>（默认单实例实现）/<code>redis_backend.py</code>（滑动窗口与防撞库合到一次 Lua 往返、失败自动降级）/<code>leader.py</code>（单例租约，多实例下只有 leader 做调度与集群级清理）/<code>events.py</code>（版本号轮询广播内存态失效）</td>
+<td style="text-align:left" data-label="模块"><code>modules/shared/</code></td>
+<td style="text-align:left" data-label="职责">跨实例共享状态（<strong>仅在配置 <code>REDIS_URL</code> 时启用</strong>）：<code>backend.py</code>（统一接口 + <code>get_backend()</code>，Redis 不可用即回落 <code>memory</code>）/<code>memory.py</code>（默认单实例实现）/<code>redis_backend.py</code>（滑动窗口与防撞库合到一次 Lua 往返、失败自动降级）/<code>leader.py</code>（单例租约，多实例下只有 leader 做调度与集群级清理）/<code>events.py</code>（版本号轮询广播内存态失效）</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/plugins/</code></td>
-<td style="text-align:left" data-label="默认值">插件子系统：<code>plugin_loader</code>（扫描 <code>plugins/</code> 并注册路由、热重载）/<code>manifest</code>（<code>plugin.json</code> 解析与依赖排序）/<code>plugin_install</code>（上传 zip 包的校验与原子安装 / 卸载，纯逻辑、不依赖 FastAPI）</td>
+<td style="text-align:left" data-label="模块"><code>modules/plugins/</code></td>
+<td style="text-align:left" data-label="职责">插件子系统：<code>plugin_loader</code>（扫描 <code>plugins/</code> 并注册路由、热重载）/<code>manifest</code>（<code>plugin.json</code> 解析与依赖排序）/<code>plugin_install</code>（上传 zip 包的校验与原子安装 / 卸载，纯逻辑、不依赖 FastAPI）</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/utils/metrics.py</code></td>
-<td style="text-align:left" data-label="默认值">Prometheus 文本出口 <code>/metrics</code>（手写，不引第三方库；只读内存里已有的计数，每段各自兜底）</td>
+<td style="text-align:left" data-label="模块"><code>modules/utils/metrics.py</code></td>
+<td style="text-align:left" data-label="职责">Prometheus 文本出口 <code>/metrics</code>（手写，不引第三方库；只读内存里已有的计数，每段各自兜底）</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/utils/route_walk.py</code></td>
-<td style="text-align:left" data-label="默认值">展开 FastAPI 惰性 include 的路由（<code>include_router</code> 不再把子路由摊平到 <code>app.router.routes</code>，<code>route_walk.iter_routes()</code> 负责递归展开）</td>
+<td style="text-align:left" data-label="模块"><code>modules/utils/route_walk.py</code></td>
+<td style="text-align:left" data-label="职责">展开 FastAPI 惰性 include 的路由（<code>include_router</code> 不再把子路由摊平到 <code>app.router.routes</code>，<code>route_walk.iter_routes()</code> 负责递归展开）</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/utils/timezone.py</code></td>
-<td style="text-align:left" data-label="默认值">统一时区与时间戳工具（<code>utc_now_iso()</code> 等），其他模块不得自行拼时间字符串</td>
+<td style="text-align:left" data-label="模块"><code>modules/utils/timezone.py</code></td>
+<td style="text-align:left" data-label="职责">统一时区与时间戳工具（<code>utc_now_iso()</code> 等），其他模块不得自行拼时间字符串</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/prerender/</code></td>
-<td style="text-align:left" data-label="默认值">定时预渲染：<code>keying</code>（缓存键）/<code>params</code>（参数解析，与路由共用）/<code>artifact</code>（成品编码为索引数组与按 <code>cmode</code> 解码）/<code>store</code>（任务与成品缓存读写、命中路径、寿命回收）/<code>runner</code>（渲染单个任务）/<code>scheduler</code>（排期与调度循环，支持固定间隔 / 每日多时刻 / 5 段 cron）/<code>memcache</code>（命中路径的内存成品缓存）/<code>alerts</code>（任务失败时 POST 通用 JSON webhook）</td>
+<td style="text-align:left" data-label="模块"><code>cli.py</code> + <code>modules/cli/</code></td>
+<td style="text-align:left" data-label="职责">进程外命令行：<code>out</code>（竖排输出与遮罩）/<code>context</code>（项目根、库、端口、systemd 判定）/<code>cmd_status</code>（<code>status</code>、<code>doctor</code>）/<code>cmd_update</code>（<code>update</code>、<code>svc</code>）/<code>cmd_ops</code>（<code>plugin</code>、<code>cfg</code>、<code>cache</code>、<code>log</code>）/<code>cmd_data</code>（<code>db</code>、<code>acct</code>、<code>code</code>）。不启动 FastAPI，命令一律复用现有模块</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/utils/login_guard.py</code></td>
-<td style="text-align:left" data-label="默认值">登录防撞库（未启用共享后端时是进程内内存，按账号与来源 IP 分别计数锁定）</td>
+<td style="text-align:left" data-label="模块"><code>modules/prerender/</code></td>
+<td style="text-align:left" data-label="职责">定时预渲染：<code>keying</code>（缓存键）/<code>params</code>（参数解析，与路由共用）/<code>artifact</code>（成品编码为索引数组与按 <code>cmode</code> 解码）/<code>store</code>（任务与成品缓存读写、命中路径、寿命回收）/<code>runner</code>（渲染单个任务）/<code>scheduler</code>（排期与调度循环，支持固定间隔 / 每日多时刻 / 5 段 cron）/<code>memcache</code>（命中路径的内存成品缓存）/<code>alerts</code>（任务失败时 POST 通用 JSON webhook）</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/mcp/</code></td>
-<td style="text-align:left" data-label="默认值">MCP（AI Agent）接口：<code>routes.py</code>（<code>POST /mcp</code> 的 JSON-RPC 外壳、开关/限流/审计）、<code>auth.py</code>（Bearer evkey 鉴权）、<code>tools.py</code>（插件目录/预览/设备/预渲染工具，薄封装现有模块）</td>
+<td style="text-align:left" data-label="模块"><code>modules/utils/login_guard.py</code></td>
+<td style="text-align:left" data-label="职责">登录防撞库（未启用共享后端时是进程内内存，按账号与来源 IP 分别计数锁定）</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/database/audit.py</code></td>
-<td style="text-align:left" data-label="默认值">配置变更审计日志（谁在什么时候改过哪个管理接口）</td>
+<td style="text-align:left" data-label="模块"><code>modules/mcp/</code></td>
+<td style="text-align:left" data-label="职责">MCP（AI Agent）接口：<code>routes.py</code>（<code>POST /mcp</code> 的 JSON-RPC 外壳、开关/限流/审计）、<code>auth.py</code>（Bearer evkey 鉴权）、<code>tools.py</code>（插件目录/预览/设备/预渲染工具，薄封装现有模块）</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/generate_views/render_metrics.py</code></td>
-<td style="text-align:left" data-label="默认值">渲染耗时打点（内存，只供健康检查与最近耗时展示）</td>
+<td style="text-align:left" data-label="模块"><code>modules/database/audit.py</code></td>
+<td style="text-align:left" data-label="职责">配置变更审计日志（谁在什么时候改过哪个管理接口）</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/generate_views/view_runner.py</code></td>
-<td style="text-align:left" data-label="默认值">视图渲染公共入口：把「插件 + 视图路由 + 尺寸 + 业务参数 + 输出格式」跑成最终响应（内容路由、策略路由、设备取图共用同一条管线）</td>
+<td style="text-align:left" data-label="模块"><code>modules/generate_views/render_metrics.py</code></td>
+<td style="text-align:left" data-label="职责">渲染耗时打点（内存，只供健康检查与最近耗时展示）</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/plugins/size_fit.py</code></td>
-<td style="text-align:left" data-label="默认值">屏幕尺寸 ↔ 视图尺寸匹配规则（<code>size_key_for</code> / <code>route_fits</code> / <code>rotate_for_fit</code>），设备渲染项与策略编辑器共用一份，避免两处判定走偏</td>
+<td style="text-align:left" data-label="模块"><code>modules/generate_views/view_runner.py</code></td>
+<td style="text-align:left" data-label="职责">视图渲染公共入口：把「插件 + 视图路由 + 尺寸 + 业务参数 + 输出格式」跑成最终响应（内容路由、策略路由、设备取图共用同一条管线）</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/policy/</code></td>
-<td style="text-align:left" data-label="默认值">内容策略：<code>resolver.py</code>（规则解析：<code>day_type</code> all/weekday/weekend/dates + 起止时段，跨夜、切换点）、<code>store.py</code>（<code>policies</code> 表 CRUD 与配额）、<code>service.py</code>（校验归一化、<code>build_view_options</code> 按宽高筛可用视图路由、访问复核与参数合成）</td>
+<td style="text-align:left" data-label="模块"><code>modules/plugins/size_fit.py</code></td>
+<td style="text-align:left" data-label="职责">屏幕尺寸 ↔ 视图尺寸匹配规则（<code>size_key_for</code> / <code>route_fits</code> / <code>rotate_for_fit</code>），设备渲染项与策略编辑器共用一份，避免两处判定走偏</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/register/policy_routes.py</code></td>
-<td style="text-align:left" data-label="默认值">策略聚合路由 <code>GET /{用户名}/{策略slug}</code>：薄转发——只负责鉴权、解析当前时刻命中的视图并把参数交给 <code>view_runner</code>，自身不存图</td>
+<td style="text-align:left" data-label="模块"><code>modules/policy/</code></td>
+<td style="text-align:left" data-label="职责">内容策略：<code>resolver.py</code>（规则解析：<code>day_type</code> all/weekday/weekend/dates + 起止时段，跨夜、切换点）、<code>store.py</code>（<code>policies</code> 表 CRUD 与配额）、<code>service.py</code>（校验归一化、<code>build_view_options</code> 按宽高筛可用视图路由、访问复核与参数合成）</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/admin/policy_routes.py</code></td>
-<td style="text-align:left" data-label="默认值">个人中心策略管理 API：<code>/admin/api/my/policies</code>（CRUD，<code>?width=&amp;height=</code> 精确筛尺寸）、<code>/admin/api/my/policy-options</code>（按宽高取可选视图）、<code>/admin/api/my/policies/{id}/resolve</code>（时刻预览，只解析不渲染不扣额度）</td>
+<td style="text-align:left" data-label="模块"><code>modules/register/policy_routes.py</code></td>
+<td style="text-align:left" data-label="职责">策略聚合路由 <code>GET /{用户名}/{策略slug}</code>：薄转发——只负责鉴权、解析当前时刻命中的视图并把参数交给 <code>view_runner</code>，自身不存图</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/device/thumbs.py</code></td>
-<td style="text-align:left" data-label="默认值">设备屏幕缩略图：<code>&lt;db目录&gt;/device_thumbs/&lt;account_id&gt;/device-&lt;id&gt;.webp</code> 写入 / 读取 / 删除，最长边 320 WebP q80，失败只记日志不向上抛</td>
+<td style="text-align:left" data-label="模块"><code>modules/admin/policy_routes.py</code></td>
+<td style="text-align:left" data-label="职责">个人中心策略管理 API：<code>/admin/api/my/policies</code>（CRUD，<code>?width=&amp;height=</code> 精确筛尺寸）、<code>/admin/api/my/policy-options</code>（按宽高取可选视图）、<code>/admin/api/my/policies/{id}/resolve</code>（时刻预览，只解析不渲染不扣额度）</td>
 </tr>
 <tr>
-<td style="text-align:left" data-label="环境变量"><code>modules/device/image_cache.py</code></td>
-<td style="text-align:left" data-label="默认值">设备图片来源目录布局与容量治理：<code>device_last/&lt;account_id&gt;/</code> 与 <code>device_thumbs/&lt;account_id&gt;/</code>；旧版平铺文件归位、已解绑设备的孤儿清理、超过 <code>DEVICE_IMAGE_CACHE_MAX_MB</code> 时按最久未更新整台淘汰（连带缩略图与库里的 <code>last_image_path</code>）</td>
+<td style="text-align:left" data-label="模块"><code>modules/device/thumbs.py</code></td>
+<td style="text-align:left" data-label="职责">设备屏幕缩略图：<code>&lt;db目录&gt;/device_thumbs/&lt;account_id&gt;/device-&lt;id&gt;.webp</code> 写入 / 读取 / 删除，最长边 320 WebP q80，失败只记日志不向上抛</td>
+</tr>
+<tr>
+<td style="text-align:left" data-label="模块"><code>modules/device/image_cache.py</code></td>
+<td style="text-align:left" data-label="职责">设备图片来源目录布局与容量治理：<code>device_last/&lt;account_id&gt;/</code> 与 <code>device_thumbs/&lt;account_id&gt;/</code>；旧版平铺文件归位、已解绑设备的孤儿清理、超过 <code>DEVICE_IMAGE_CACHE_MAX_MB</code> 时按最久未更新整台淘汰（连带缩略图与库里的 <code>last_image_path</code>）</td>
 </tr>
 </tbody>
 </table></div>
@@ -941,9 +948,10 @@ data/einkviews.db-shm    # 共享内存索引
 <li>普通用户登录后进入 <code>/login</code> 对应的个人控制台，可查看自己的额度与额度记录、<strong>权限记录</strong>、插件/路由权限并管理 API Key。个人控制台与管理面板「我的」页<strong>共用同一份卡片与脚本</strong>（<code>modules/admin_ui/js/account.js</code>，卡片在 <code>html/account.cards.html</code>），两边唯一的差别是个人控制台多一张<strong>站内信</strong>卡片（管理端的站内信在概览页）。页头与其余分页统一为左上角「标题 + 一行说明」（<code>我的</code> / <code>账号信息、额度与会员、API Key 与登录密码</code>），账号名、用户组、UID 三项由第一张「账号信息」卡承载；页面宽度与其余分页一致（1280px）</li>
 <li><strong>申请中的 evkey 也列在「我的 API Key」里</strong>：开启「EVKey 申请需审批」时，提交完回到列表能看到一行「待生成 / 审批中」（琥珀圆点），由 15 秒轮询自动换成批准后的真 Key，不会出现「提交完看不到任何东西」</li>
 <li>密码框右侧是<strong>眼睛图标</strong>按钮（内联 SVG，随手型切换「显示 / 隐藏」），登录、注册、首次改密与「我的」页改密四处同一套</li>
-<li><strong>账号 UID</strong>：每个账号注册时自动分配一个对外编号 <code>uid</code>（注册顺序，从 10000 起、不设位宽），面板账号列表展示 UID 并默认按其升序排序（可切换按用户组 / 名字）。<strong>登录可用账号名或 UID</strong>（纯数字一律按 UID 解释），因此账号名不能是纯数字（注册 / 建号 / 改名三处都会拒绝）</li>
+<li><strong>账号 UID</strong>：每个账号注册时自动分配一个对外编号 <code>uid</code>（注册顺序，从 10000 起、不设位宽），面板账号列表展示 UID 并默认按其升序排序（可切换按用户组 / 名字）。<strong>登录凭据支持账号名、UID、邮箱三种</strong>（输入形态自动分派：纯数字 → UID，含 <code>@</code> → 邮箱，其余 → 账号名），每种是否可用由设置「访问 → 登录凭据」的三个开关单独控制（<code>LOGIN_BY_NAME</code> / <code>LOGIN_BY_UID</code> / <code>LOGIN_BY_EMAIL</code>，默认全开、至少保留一种；关闭的通道按「用户名或密码错误」处理，不计防撞库）。<strong>账号名规则</strong>：英文字母开头，只能包含英文字母和数字（<code>^[A-Za-z][A-Za-z0-9]*$</code>，注册 / 建号 / 改名三处一致），因此不会与纯数字 UID 撞车</li>
 <li><strong>账号名不区分大小写</strong>：<code>Admin</code> 与 <code>admin</code> 是同一个账号——登录、查重、改名、防撞库计数全部按同一口径处理，唯一索引建在 <code>lower(name)</code> 上，因此不可能存在两个只有大小写不同的账号</li>
-<li><strong>注册必填邮箱 + 忘记密码</strong>：注册页（<code>/register</code>）与「新增账号」弹窗都要求填邮箱（必须含 <code>@</code>）——项目没有邮件服务，它只作找回凭据，所以多个账号可以填同一个邮箱。登录页底部「忘记密码」指向 <code>/reset-password</code>，填<strong>用户名 + 注册邮箱 + 新密码</strong>，两者同时对得上才允许改密（<code>POST /admin/api/auth/reset-password</code>，失败按独立的 <code>reset:</code> 维度计入防撞库）；老账号（邮箱为空）需管理员在「编辑账号」里补上邮箱后才能自助找回。<strong>邮箱不占账号列表的列</strong>，只在点开「详情」弹窗时可见</li>
+<li><strong>注册必填邮箱 + 邮箱唯一</strong>：注册页（<code>/register</code>）与「新增账号」弹窗都要求填邮箱（必须含 <code>@</code>），一个邮箱只能绑定一个账号（注册 / 建号 / 改邮箱三处都校验，库里由 <code>idx_accounts_email_nocase</code> 部分唯一索引兜底，老库重复邮箱迁移时保留最早一条、其余置空）。<strong>邮箱不占账号列表的列</strong>，只在点开「详情」弹窗时可见</li>
+<li><strong>找回密码只填邮箱</strong>：登录页「忘记密码」指向 <code>/reset-password</code>，填注册邮箱即可。邮件验证码开启时走「邮箱 → 验证码 → 新密码」；未开启时走管理员审批（<code>POST /admin/api/auth/reset-request</code> 只登记待审批申请，由管理员核实后发一次性临时密码）。已移除「忘记账号（按邮箱发账号列表）」功能。老账号（邮箱为空）需管理员在「编辑账号」里补上邮箱后才能找回</li>
 <li><strong>站内信卡片可按管理组关闭</strong>：用户组编辑里的「站内信」开关（<code>user_groups.show_announcement</code>，默认开）关掉后，该管理组进后台看不到概览页的站内信卡片，相关接口也会拒绝（403）；只影响管理端概览页，普通用户的个人控制台不受影响；内置兜底管理组恒为显示</li>
 <li>evkey 上限按用户组配置：<code>-1</code> = 不限、<code>0</code> = 禁止创建、<code>N</code> = 最多 N 个；<strong>管理组不受此限</strong>（与并发上限一样由服务端折算成「不限」，面板按同一口径显示）</li>
 <li><strong>用户组类别</strong>：每个用户组有一个类别——<code>admin</code>（管理组，能进后台，可访问的分页按 <code>admin_tabs</code> 勾选开放）与 <code>user</code>（普通用户组，登录后只有个人控制台）。组名（<code>admin</code> / <code>Free</code>）只是<strong>显示名</strong>，真实类别只在管理面板的用户组列表「标记」列可见（该列同时承载「内置 / 默认注册组」标记与类别两组圆点）。管理组也能进「我的」，也有自己的权限升降记录。新增/编辑组时可选类别，选管理组后可<strong>多选</strong>其能操作的后台分页（「我的」任何身份都可用，不参与勾选）</li>
@@ -999,10 +1007,10 @@ data/einkviews.db-shm    # 共享内存索引
 <li><strong>设备屏幕缩略图</strong>：设备每次取图顺手生成最长边 320 的 WebP 缩略图存磁盘，设备卡片直接显示最近画面（ETag / 304、可懒生成），数据库只存版本号。详见上文「设备屏幕缩略图」。</li>
 <li>配套的 <code>einkViews Lab</code>（本地可视化页面编辑器）已冻结为<strong>纯本地工具</strong>：用于在浏览器里拼页面、导出 JSON 交给 AI 生成真实插件，不再随主仓库演进；主仓库新增的能力（策略模式等）不需要它配合</li>
 </ul>
-</article><section class="plugins" id="plugin-index"><div class="secbar"><span class="secbar-t">插件文档</span><span class="secbar-c">共 14 个在运行</span></div><div class="grid"><a class="xcard" href="/docs/plugins/color_test"><span class="xname">color_test</span><p class="xdesc">7 色墨水屏测试：h4xl 七色色块与色名标注</p><div class="xtags"><span class="chip">admin</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/color_test_4c"><span class="xname">color_test_4c</span><p class="xdesc">四色墨水屏信息屏：v5xl（272×792）热榜 / h5xl（792×272）天气面板，兼作白黑红黄发色校验</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/formula1"><span class="xname">formula1</span><p class="xdesc">F1 下场比赛信息：时间、地点、赛道图与周末赛程</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/github"><span class="xname">github</span><p class="xdesc">GitHub 用户状态与贡献图展示</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/lunar"><span class="xname">lunar</span><p class="xdesc">农历与黄历插件：本地计算公历 / 农历 / 干支 / 黄历宜忌并渲染到墨水屏</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/miniflux"><span class="xname">miniflux</span><p class="xdesc">Miniflux 未读看板：未读文章列表、最新未读摘要与订阅统计</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/mmc_calendar"><span class="xname">mmc_calendar</span><p class="xdesc">秒秒测日历：按频道号返回官方当天的日历图</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/openmeteo"><span class="xname">openmeteo</span><p class="xdesc">Open-Meteo 免密钥天气：实况、多日预报、自定义排版与 MCDU 数据页</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/plugin_template"><span class="xname">plugin_template</span><p class="xdesc">示例插件，演示视图 / JSON 路由的最小实现</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/schedule"><span class="xname">schedule</span><p class="xdesc">课程表插件：把本地课程表 JSON 渲染到墨水屏</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/steam"><span class="xname">steam</span><p class="xdesc">Steam 玩家统计：最近游玩、总时长、等级与昵称</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/weather_landscape"><span class="xname">weather_landscape</span><p class="xdesc">天气横向可视化插件</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/wikipedia"><span class="xname">wikipedia</span><p class="xdesc">中文维基百科首页摘要：正在发生/最近逝世、新闻动态、你知道吗与典范条目</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/zhihu"><span class="xname">zhihu</span><p class="xdesc">知乎日报：把当日标题与原文二维码渲染到墨水屏</p><div class="xtags"><span class="chip chip-all">全部用户组</span></div><span class="xmore">阅读文档 →</span></a></div></section></main>
+</article><section class="plugins" id="plugin-index"><div class="secbar"><span class="secbar-t">插件文档</span><span class="secbar-c">共 14 个在运行</span></div><div class="grid"><a class="xcard" href="/docs/plugins/color_test"><span class="xname">color_test</span><p class="xdesc">7 色墨水屏测试：h4xl 七色色块与色名标注</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/color_test_4c"><span class="xname">color_test_4c</span><p class="xdesc">四色墨水屏信息屏：v5xl（272×792）热榜 / h5xl（792×272）天气面板，兼作白黑红黄发色校验</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/formula1"><span class="xname">formula1</span><p class="xdesc">F1 下场比赛信息：时间、地点、赛道图与周末赛程</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/github"><span class="xname">github</span><p class="xdesc">GitHub 用户状态与贡献图展示</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/lunar"><span class="xname">lunar</span><p class="xdesc">农历与黄历插件：本地计算公历 / 农历 / 干支 / 黄历宜忌并渲染到墨水屏</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/miniflux"><span class="xname">miniflux</span><p class="xdesc">Miniflux 未读看板：未读文章列表、最新未读摘要与订阅统计</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/mmc_calendar"><span class="xname">mmc_calendar</span><p class="xdesc">秒秒测日历：按频道号返回官方当天的日历图</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/openmeteo"><span class="xname">openmeteo</span><p class="xdesc">Open-Meteo 免密钥天气：实况、多日预报、自定义排版与 MCDU 数据页</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/plugin_template"><span class="xname">plugin_template</span><p class="xdesc">示例插件，演示视图 / JSON 路由的最小实现</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/schedule"><span class="xname">schedule</span><p class="xdesc">课程表插件：把本地课程表 JSON 渲染到墨水屏</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/steam"><span class="xname">steam</span><p class="xdesc">Steam 玩家统计：最近游玩、总时长、等级与昵称</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/weather_landscape"><span class="xname">weather_landscape</span><p class="xdesc">天气横向可视化插件</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/wikipedia"><span class="xname">wikipedia</span><p class="xdesc">中文维基百科首页摘要：正在发生/最近逝世、新闻动态、你知道吗与典范条目</p><span class="xmore">阅读文档 →</span></a><a class="xcard" href="/docs/plugins/zhihu"><span class="xname">zhihu</span><p class="xdesc">知乎日报：把当日标题与原文二维码渲染到墨水屏</p><span class="xmore">阅读文档 →</span></a></div></section></main>
         <aside class="toc" aria-label="本页目录">
           <div class="toc-h">本页目录</div>
-          <nav class="toc-list"><a class="toc-l" href="#项目定位" data-toc-link>项目定位</a><a class="toc-l" href="#获取代码" data-toc-link>获取代码</a><a class="toc-l" href="#运行方式双入口" data-toc-link>运行方式（双入口）</a><a class="toc-l lv3" href="#runpy-本地完整版服务本地测试与生产共用" data-toc-link>run.py — 本地完整版服务（本地测试与生产共用）</a><a class="toc-l lv3" href="#apppy-专为-vercel-serverless-服务" data-toc-link>app.py — 专为 Vercel Serverless 服务</a><a class="toc-l" href="#鉴权说明" data-toc-link>鉴权说明</a><a class="toc-l" href="#mcp-接口给-ai-agent-用" data-toc-link>MCP 接口（给 AI Agent 用）</a><a class="toc-l" href="#代码结构关键模块" data-toc-link>代码结构（关键模块）</a><a class="toc-l" href="#内容策略聚合路由" data-toc-link>内容策略（聚合路由）</a><a class="toc-l" href="#无设备体验个人中心的虚拟设备" data-toc-link>无设备体验（个人中心的虚拟设备）</a><a class="toc-l" href="#设备屏幕缩略图" data-toc-link>设备屏幕缩略图</a><a class="toc-l" href="#测试" data-toc-link>测试</a><a class="toc-l" href="#核心特性" data-toc-link>核心特性</a><a class="toc-l" href="#plugin-index" data-toc-link>插件文档</a></nav>
+          <nav class="toc-list"><a class="toc-l" href="#项目定位" data-toc-link>项目定位</a><a class="toc-l" href="#获取代码" data-toc-link>获取代码</a><a class="toc-l" href="#运行方式双入口" data-toc-link>运行方式（双入口）</a><a class="toc-l lv3" href="#runpy-本地完整版服务本地测试与生产共用" data-toc-link>run.py — 本地完整版服务（本地测试与生产共用）</a><a class="toc-l lv3" href="#apppy-专为-vercel-serverless-服务" data-toc-link>app.py — 专为 Vercel Serverless 服务</a><a class="toc-l" href="#鉴权说明" data-toc-link>鉴权说明</a><a class="toc-l" href="#命令行clipy" data-toc-link>命令行（cli.py）</a><a class="toc-l" href="#mcp-接口给-ai-agent-用" data-toc-link>MCP 接口（给 AI Agent 用）</a><a class="toc-l" href="#代码结构关键模块" data-toc-link>代码结构（关键模块）</a><a class="toc-l" href="#内容策略聚合路由" data-toc-link>内容策略（聚合路由）</a><a class="toc-l" href="#无设备体验个人中心的虚拟设备" data-toc-link>无设备体验（个人中心的虚拟设备）</a><a class="toc-l" href="#设备屏幕缩略图" data-toc-link>设备屏幕缩略图</a><a class="toc-l" href="#测试" data-toc-link>测试</a><a class="toc-l" href="#核心特性" data-toc-link>核心特性</a><a class="toc-l" href="#plugin-index" data-toc-link>插件文档</a></nav>
         </aside>
       </div>
     </div>

@@ -453,7 +453,7 @@ button{font:inherit;color:inherit}
 .top-actions .hd-lnk,.top-actions .lnk{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 12px;border:1px solid var(--d-line);border-radius:6px;background:var(--d-surface);color:var(--fg);font-size:13px;font-weight:500;text-decoration:none;white-space:nowrap;transition:background-color .15s ease,border-color .15s ease}
 .top-actions .hd-lnk:hover,.top-actions .lnk:hover{background:var(--d-fill);border-color:var(--d-line-2)}
 .top-actions .hd-lnk:focus-visible,.top-actions .lnk:focus-visible{outline:2px solid var(--d-focus);outline-offset:1px}
-.scroll{flex:1;min-height:0;overflow-y:auto;scroll-behavior:smooth}
+.scroll{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;scroll-behavior:smooth}
 .content{max-width:1120px;margin:0 auto;padding:40px 40px 72px;display:grid;grid-template-columns:minmax(0,1fr) 208px;gap:48px;align-items:start}
 .main{min-width:0;max-width:860px}
 .main [id]{scroll-margin-top:24px}
@@ -498,7 +498,7 @@ button{font:inherit;color:inherit}
 .none{padding:4px 0;font-size:12px;color:var(--fg3)}
 
 /* ---------- Markdown 正文 ---------- */
-.md{font-size:14px;line-height:1.75;color:var(--fg2);word-wrap:break-word;letter-spacing:-.003em;text-align:justify;text-justify:inter-ideograph}
+.md{font-size:14px;line-height:1.75;color:var(--fg2);word-wrap:break-word;letter-spacing:-.003em;text-align:left}
 .md>:first-child{margin-top:0}
 .md h1,.md h2,.md h3,.md h4,.md h5,.md h6{color:var(--fg);font-weight:600;scroll-margin-top:24px;text-align:left}
 .md h1{margin:0 0 16px;font-size:32px;line-height:1.2;letter-spacing:-.02em}
@@ -513,7 +513,7 @@ button{font:inherit;color:inherit}
 .md li{margin:4px 0}
 .md li::marker{color:var(--fg3)}
 .md hr{border:0;border-top:1px solid var(--d-line);margin:32px 0}
-.md code{font-family:var(--mono);font-size:12.5px;background:var(--d-fill-2);color:var(--fg);padding:1px 5px;border-radius:4px}
+.md code{font-family:var(--mono);font-size:12.5px;background:var(--d-fill-2);color:var(--fg);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere;word-break:break-word}
 .md pre{margin:0 0 16px;padding:16px;border:1px solid var(--d-line);border-radius:8px;background:var(--d-fill);overflow-x:auto;tab-size:2;text-align:left}
 .md pre code{display:block;padding:0;background:none;border-radius:0;font-size:13px;line-height:20px;white-space:pre}
 .md blockquote{margin:0 0 16px;padding:0 0 0 16px;border-left:2px solid var(--d-line-2);color:var(--fg2)}
@@ -523,7 +523,7 @@ button{font:inherit;color:inherit}
 .md table{display:table;width:100%;max-width:100%;border-collapse:collapse;border-spacing:0;table-layout:auto;margin:0 0 16px;font-size:13px;line-height:1.6;border:1px solid var(--d-line)}
 .md th,.md td{padding:8px 12px;border:1px solid var(--d-line);vertical-align:top;overflow-wrap:anywhere;word-break:normal}
 .md th{font-size:11px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--fg3);white-space:nowrap;background:var(--d-fill);text-align:left}
-.md td{background:transparent;text-align:justify;text-justify:inter-ideograph}
+.md td{background:transparent;text-align:left}
 .md td:first-child{overflow-wrap:break-word}
 .md td:first-child code{white-space:nowrap}
 .md th:not(:last-child),.md td:not(:last-child){min-width:128px}
@@ -587,6 +587,7 @@ button{font:inherit;color:inherit}
   .md td::before{content:attr(data-label);position:absolute;left:0;top:4px;width:96px;font-size:12px;font-weight:500;line-height:1.6;color:var(--fg3);white-space:normal;overflow-wrap:normal;word-break:normal}
   .md td:not([data-label]){padding-left:0}
   .md td:not([data-label])::before{display:none}
+  .md td:first-child code{white-space:normal}
   .md td code{word-break:normal;overflow-wrap:anywhere}
   .md pre{overflow-x:visible}
   .md pre code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
@@ -607,12 +608,12 @@ button{font:inherit;color:inherit}
   <aside class="tree" id="doc-tree" aria-label="文档文件树">
     <div class="tree-head">
       <a class="tree-brand" href="/"><svg class="logo-mark" viewBox="7 -3 128 161.6217803955078" width="20" height="20" aria-hidden="true" focusable="false"><path fill="#8A6DB1" d="M61 86.1962L26.5 106.115C22.5 108.424 17.5 105.537 17.5 100.919L17.5 61.0814C17.5 56.4626 22.5 53.5759 26.5 55.8853L61 75.8038C65 78.1133 65 83.8867 61 86.1962Z"/><path fill="#8A6DB1" d="M119 53.1962L84.5 73.1147C80.5 75.4241 75.5 72.5374 75.5 67.9186L75.5 28.0814C75.5 23.4626 80.5 20.5759 84.5 22.8853L119 42.8038C123 45.1132 123 50.8868 119 53.1962Z"/><path fill="#6E5494" d="M72.3109 27.8923L72.3109 67.7295C72.3109 72.3483 67.3109 75.235 63.3109 72.9256L28.8109 53.007C24.8109 50.6976 24.8109 44.9241 28.8109 42.6147L63.3109 22.6962C67.3109 20.3867 72.3109 23.2735 72.3109 27.8923Z"/><path fill="#6E5494" d="M72.3109 93.8923L72.3109 133.729C72.3109 138.348 67.3109 141.235 63.3109 138.926L28.8109 119.007C24.8109 116.698 24.8109 110.924 28.8109 108.615L63.3109 88.6962C67.3109 86.3867 72.3109 89.2735 72.3109 93.8923Z"/><circle cx="101" cy="96" r="12" fill="#5A4378"/></svg><span>eInkViews</span></a>
-      <span class="tree-ver">v1.0.61</span>
+      <span class="tree-ver">v1.0.79</span>
       <button type="button" class="tree-close" aria-label="关闭文件树">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </div>
-    <nav class="tree-scroll" aria-label="文档文件列表"><div class="tree-group"><button type="button" class="tree-folder" data-tree-toggle="project" aria-expanded="true"><svg class="tf-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg><span class="tf-name">项目文档</span></button><div class="tree-kids" data-tree-kids="project"><a class="tree-file" href="/docs"><span class="tf-title">README.md</span></a></div></div><div class="tree-group"><button type="button" class="tree-folder" data-tree-toggle="plugins" aria-expanded="true"><svg class="tf-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg><span class="tf-name">插件文档</span><span class="tf-count">14</span></button><div class="tree-kids" data-tree-kids="plugins"><a class="tree-file" href="/docs/plugins/color_test"><span class="tf-title">color_test</span></a><a class="tree-file" href="/docs/plugins/color_test_4c"><span class="tf-title">color_test_4c</span></a><a class="tree-file" href="/docs/plugins/formula1"><span class="tf-title">formula1</span></a><a class="tree-file" href="/docs/plugins/github"><span class="tf-title">github</span></a><a class="tree-file" href="/docs/plugins/lunar"><span class="tf-title">lunar</span></a><a class="tree-file" href="/docs/plugins/miniflux"><span class="tf-title">miniflux</span></a><a class="tree-file on" href="/docs/plugins/mmc_calendar" aria-current="page"><span class="tf-title">mmc_calendar</span></a><a class="tree-file" href="/docs/plugins/openmeteo"><span class="tf-title">openmeteo</span></a><a class="tree-file" href="/docs/plugins/plugin_template"><span class="tf-title">plugin_template</span></a><a class="tree-file" href="/docs/plugins/schedule"><span class="tf-title">schedule</span></a><a class="tree-file" href="/docs/plugins/steam"><span class="tf-title">steam</span></a><a class="tree-file" href="/docs/plugins/weather_landscape"><span class="tf-title">weather_landscape</span></a><a class="tree-file" href="/docs/plugins/wikipedia"><span class="tf-title">wikipedia</span></a><a class="tree-file" href="/docs/plugins/zhihu"><span class="tf-title">zhihu</span></a></div></div></nav>
+    <nav class="tree-scroll" aria-label="文档文件列表"><div class="tree-group"><button type="button" class="tree-folder" data-tree-toggle="project" aria-expanded="true"><svg class="tf-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg><span class="tf-name">项目文档</span></button><div class="tree-kids" data-tree-kids="project"><a class="tree-file" href="/docs"><span class="tf-title">README.md</span></a><a class="tree-file" href="/docs/cli"><span class="tf-title">CLI.md</span></a></div></div><div class="tree-group"><button type="button" class="tree-folder" data-tree-toggle="plugins" aria-expanded="true"><svg class="tf-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg><span class="tf-name">插件文档</span><span class="tf-count">14</span></button><div class="tree-kids" data-tree-kids="plugins"><a class="tree-file" href="/docs/plugins/color_test"><span class="tf-title">color_test</span></a><a class="tree-file" href="/docs/plugins/color_test_4c"><span class="tf-title">color_test_4c</span></a><a class="tree-file" href="/docs/plugins/formula1"><span class="tf-title">formula1</span></a><a class="tree-file" href="/docs/plugins/github"><span class="tf-title">github</span></a><a class="tree-file" href="/docs/plugins/lunar"><span class="tf-title">lunar</span></a><a class="tree-file" href="/docs/plugins/miniflux"><span class="tf-title">miniflux</span></a><a class="tree-file on" href="/docs/plugins/mmc_calendar" aria-current="page"><span class="tf-title">mmc_calendar</span></a><a class="tree-file" href="/docs/plugins/openmeteo"><span class="tf-title">openmeteo</span></a><a class="tree-file" href="/docs/plugins/plugin_template"><span class="tf-title">plugin_template</span></a><a class="tree-file" href="/docs/plugins/schedule"><span class="tf-title">schedule</span></a><a class="tree-file" href="/docs/plugins/steam"><span class="tf-title">steam</span></a><a class="tree-file" href="/docs/plugins/weather_landscape"><span class="tf-title">weather_landscape</span></a><a class="tree-file" href="/docs/plugins/wikipedia"><span class="tf-title">wikipedia</span></a><a class="tree-file" href="/docs/plugins/zhihu"><span class="tf-title">zhihu</span></a></div></div></nav>
     <div class="tree-foot">
       <a href="/">首页</a>
       
@@ -633,7 +634,7 @@ button{font:inherit;color:inherit}
     </header>
     <div class="scroll" id="doc-scroll">
       <div class="content">
-        <main class="main"><header class="doc-head" id="overview"><div class="kicker">插件文档</div><h1 class="doc-h1">mmc_calendar</h1><p class="pmeta">1.0.0 · eInkViews · 1 条路由</p><div class="pgroups"><span class="pgroups-k">可用用户组</span><div class="ptags"><span class="chip chip-all">全部用户组</span></div></div></header><section class="doc-region" id="routes-params"><h2 class="region-title">路由与参数</h2><div class="sec">路由</div><div class="rt"><span class="m">GET</span><div class="rtb"><span class="p">/mmc_calendar/view/daily</span><div class="rtsub"><span class="rtsub-k">尺寸</span><span class="rtsub-v">v3xl</span></div></div></div><div class="sec">插件参数</div><div class="pmrow"><span class="pmk">channel</span></div></section><section class="doc-region" id="doc-body"><article class="md"><h1 id="秒秒测日历mmc_calendar">秒秒测日历（mmc_calendar）</h1>
+        <main class="main"><header class="doc-head" id="overview"><div class="kicker">插件文档</div><h1 class="doc-h1">mmc_calendar</h1><p class="pmeta">1.0.0 · eInkViews · 1 条路由</p></header><section class="doc-region" id="routes-params"><h2 class="region-title">路由与参数</h2><div class="sec">路由</div><div class="rt"><span class="m">GET</span><div class="rtb"><span class="p">/mmc_calendar/view/daily</span><div class="rtsub"><span class="rtsub-k">尺寸</span><span class="rtsub-v">v3xl</span></div></div></div><div class="sec">插件参数</div><div class="pmrow"><span class="pmk">channel</span></div></section><section class="doc-region" id="doc-body"><article class="md"><h1 id="秒秒测日历mmc_calendar">秒秒测日历（mmc_calendar）</h1>
 <p>按频道号获取秒秒测官方当天的日历图，原样输出到墨水屏。日历内容由官方频道渲染，本插件不重绘文字。</p>
 <h2 id="功能特性">功能特性</h2>
 <ul>
@@ -681,11 +682,11 @@ button{font:inherit;color:inherit}
 </thead>
 <tbody>
 <tr>
-<td style="text-align:left" data-label="size"><code>channel</code></td>
-<td style="text-align:left" data-label="视图文件">int</td>
-<td style="text-align:left" data-label="输出尺寸">否</td>
-<td style="text-align:left" data-label="说明"><code>1</code></td>
-<td style="text-align:left" data-label="参数名">频道号，取值见下方频道对照表</td>
+<td style="text-align:left" data-label="参数名"><code>channel</code></td>
+<td style="text-align:left" data-label="类型">int</td>
+<td style="text-align:left" data-label="必填">否</td>
+<td style="text-align:left" data-label="默认值"><code>1</code></td>
+<td style="text-align:left" data-label="说明">频道号，取值见下方频道对照表</td>
 </tr>
 </tbody>
 </table></div>
@@ -699,140 +700,140 @@ button{font:inherit;color:inherit}
 </thead>
 <tbody>
 <tr>
-<td style="text-align:center" data-label="size">1</td>
-<td style="text-align:left" data-label="视图文件">秒秒测老黄历</td>
+<td style="text-align:center" data-label="频道号">1</td>
+<td style="text-align:left" data-label="名称">秒秒测老黄历</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">2</td>
-<td style="text-align:left" data-label="视图文件">胖柠檬（已废弃）</td>
+<td style="text-align:center" data-label="频道号">2</td>
+<td style="text-align:left" data-label="名称">胖柠檬（已废弃）</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">3</td>
-<td style="text-align:left" data-label="视图文件">秒秒测健康日历（已废弃）</td>
+<td style="text-align:center" data-label="频道号">3</td>
+<td style="text-align:left" data-label="名称">秒秒测健康日历（已废弃）</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">6</td>
-<td style="text-align:left" data-label="视图文件">秒秒测乌鸡汤</td>
+<td style="text-align:center" data-label="频道号">6</td>
+<td style="text-align:left" data-label="名称">秒秒测乌鸡汤</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">9</td>
-<td style="text-align:left" data-label="视图文件">秒秒测冷知识（已废弃）</td>
+<td style="text-align:center" data-label="频道号">9</td>
+<td style="text-align:left" data-label="名称">秒秒测冷知识（已废弃）</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">10</td>
-<td style="text-align:left" data-label="视图文件">秒秒测古诗词</td>
+<td style="text-align:center" data-label="频道号">10</td>
+<td style="text-align:left" data-label="名称">秒秒测古诗词</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">11</td>
-<td style="text-align:left" data-label="视图文件">笔记侠</td>
+<td style="text-align:center" data-label="频道号">11</td>
+<td style="text-align:left" data-label="名称">笔记侠</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">13</td>
-<td style="text-align:left" data-label="视图文件">怡禾健康日历（已废弃）</td>
+<td style="text-align:center" data-label="频道号">13</td>
+<td style="text-align:left" data-label="名称">怡禾健康日历（已废弃）</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">14</td>
-<td style="text-align:left" data-label="视图文件">老爸评测（已废弃）</td>
+<td style="text-align:center" data-label="频道号">14</td>
+<td style="text-align:left" data-label="名称">老爸评测（已废弃）</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">15</td>
-<td style="text-align:left" data-label="视图文件">她说</td>
+<td style="text-align:center" data-label="频道号">15</td>
+<td style="text-align:left" data-label="名称">她说</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">16</td>
-<td style="text-align:left" data-label="视图文件">党史知识日历</td>
+<td style="text-align:center" data-label="频道号">16</td>
+<td style="text-align:left" data-label="名称">党史知识日历</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">17</td>
-<td style="text-align:left" data-label="视图文件">秒秒测英语单词</td>
+<td style="text-align:center" data-label="频道号">17</td>
+<td style="text-align:left" data-label="名称">秒秒测英语单词</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">21</td>
-<td style="text-align:left" data-label="视图文件">秒秒测四大名著</td>
+<td style="text-align:center" data-label="频道号">21</td>
+<td style="text-align:left" data-label="名称">秒秒测四大名著</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">26</td>
-<td style="text-align:left" data-label="视图文件">无理数电台</td>
+<td style="text-align:center" data-label="频道号">26</td>
+<td style="text-align:left" data-label="名称">无理数电台</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">27</td>
-<td style="text-align:left" data-label="视图文件">别盲信研究所</td>
+<td style="text-align:center" data-label="频道号">27</td>
+<td style="text-align:left" data-label="名称">别盲信研究所</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">28</td>
-<td style="text-align:left" data-label="视图文件">冷知实验室</td>
+<td style="text-align:center" data-label="频道号">28</td>
+<td style="text-align:left" data-label="名称">冷知实验室</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">29</td>
-<td style="text-align:left" data-label="视图文件">漫研社</td>
+<td style="text-align:center" data-label="频道号">29</td>
+<td style="text-align:left" data-label="名称">漫研社</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">30</td>
-<td style="text-align:left" data-label="视图文件">原声碎纸机</td>
+<td style="text-align:center" data-label="频道号">30</td>
+<td style="text-align:left" data-label="名称">原声碎纸机</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">31</td>
-<td style="text-align:left" data-label="视图文件">远行指南</td>
+<td style="text-align:center" data-label="频道号">31</td>
+<td style="text-align:left" data-label="名称">远行指南</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">32</td>
-<td style="text-align:left" data-label="视图文件">占星止痛片</td>
+<td style="text-align:center" data-label="频道号">32</td>
+<td style="text-align:left" data-label="名称">占星止痛片</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">36</td>
-<td style="text-align:left" data-label="视图文件">薛氏情歌</td>
+<td style="text-align:center" data-label="频道号">36</td>
+<td style="text-align:left" data-label="名称">薛氏情歌</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">37</td>
-<td style="text-align:left" data-label="视图文件">社交暗语</td>
+<td style="text-align:center" data-label="频道号">37</td>
+<td style="text-align:left" data-label="名称">社交暗语</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">38</td>
-<td style="text-align:left" data-label="视图文件">成语典故</td>
+<td style="text-align:center" data-label="频道号">38</td>
+<td style="text-align:left" data-label="名称">成语典故</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">39</td>
-<td style="text-align:left" data-label="视图文件">经典情话</td>
+<td style="text-align:center" data-label="频道号">39</td>
+<td style="text-align:left" data-label="名称">经典情话</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">40</td>
-<td style="text-align:left" data-label="视图文件">实用英语</td>
+<td style="text-align:center" data-label="频道号">40</td>
+<td style="text-align:left" data-label="名称">实用英语</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">41</td>
-<td style="text-align:left" data-label="视图文件">体育日历</td>
+<td style="text-align:center" data-label="频道号">41</td>
+<td style="text-align:left" data-label="名称">体育日历</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">42</td>
-<td style="text-align:left" data-label="视图文件">土味情话</td>
+<td style="text-align:center" data-label="频道号">42</td>
+<td style="text-align:left" data-label="名称">土味情话</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">43</td>
-<td style="text-align:left" data-label="视图文件">邪修大法</td>
+<td style="text-align:center" data-label="频道号">43</td>
+<td style="text-align:left" data-label="名称">邪修大法</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">44</td>
-<td style="text-align:left" data-label="视图文件">知乎高赞回答</td>
+<td style="text-align:center" data-label="频道号">44</td>
+<td style="text-align:left" data-label="名称">知乎高赞回答</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">45</td>
-<td style="text-align:left" data-label="视图文件">逗包</td>
+<td style="text-align:center" data-label="频道号">45</td>
+<td style="text-align:left" data-label="名称">逗包</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">46</td>
-<td style="text-align:left" data-label="视图文件">五行穿衣指南</td>
+<td style="text-align:center" data-label="频道号">46</td>
+<td style="text-align:left" data-label="名称">五行穿衣指南</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">47</td>
-<td style="text-align:left" data-label="视图文件">字薮</td>
+<td style="text-align:center" data-label="频道号">47</td>
+<td style="text-align:left" data-label="名称">字薮</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">48</td>
-<td style="text-align:left" data-label="视图文件">每日一句正能量</td>
+<td style="text-align:center" data-label="频道号">48</td>
+<td style="text-align:left" data-label="名称">每日一句正能量</td>
 </tr>
 <tr>
-<td style="text-align:center" data-label="size">49</td>
-<td style="text-align:left" data-label="视图文件">生活小妙招</td>
+<td style="text-align:center" data-label="频道号">49</td>
+<td style="text-align:left" data-label="名称">生活小妙招</td>
 </tr>
 </tbody>
 </table></div>

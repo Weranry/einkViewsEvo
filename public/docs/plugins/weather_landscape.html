@@ -453,7 +453,7 @@ button{font:inherit;color:inherit}
 .top-actions .hd-lnk,.top-actions .lnk{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 12px;border:1px solid var(--d-line);border-radius:6px;background:var(--d-surface);color:var(--fg);font-size:13px;font-weight:500;text-decoration:none;white-space:nowrap;transition:background-color .15s ease,border-color .15s ease}
 .top-actions .hd-lnk:hover,.top-actions .lnk:hover{background:var(--d-fill);border-color:var(--d-line-2)}
 .top-actions .hd-lnk:focus-visible,.top-actions .lnk:focus-visible{outline:2px solid var(--d-focus);outline-offset:1px}
-.scroll{flex:1;min-height:0;overflow-y:auto;scroll-behavior:smooth}
+.scroll{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;scroll-behavior:smooth}
 .content{max-width:1120px;margin:0 auto;padding:40px 40px 72px;display:grid;grid-template-columns:minmax(0,1fr) 208px;gap:48px;align-items:start}
 .main{min-width:0;max-width:860px}
 .main [id]{scroll-margin-top:24px}
@@ -498,7 +498,7 @@ button{font:inherit;color:inherit}
 .none{padding:4px 0;font-size:12px;color:var(--fg3)}
 
 /* ---------- Markdown 正文 ---------- */
-.md{font-size:14px;line-height:1.75;color:var(--fg2);word-wrap:break-word;letter-spacing:-.003em;text-align:justify;text-justify:inter-ideograph}
+.md{font-size:14px;line-height:1.75;color:var(--fg2);word-wrap:break-word;letter-spacing:-.003em;text-align:left}
 .md>:first-child{margin-top:0}
 .md h1,.md h2,.md h3,.md h4,.md h5,.md h6{color:var(--fg);font-weight:600;scroll-margin-top:24px;text-align:left}
 .md h1{margin:0 0 16px;font-size:32px;line-height:1.2;letter-spacing:-.02em}
@@ -513,7 +513,7 @@ button{font:inherit;color:inherit}
 .md li{margin:4px 0}
 .md li::marker{color:var(--fg3)}
 .md hr{border:0;border-top:1px solid var(--d-line);margin:32px 0}
-.md code{font-family:var(--mono);font-size:12.5px;background:var(--d-fill-2);color:var(--fg);padding:1px 5px;border-radius:4px}
+.md code{font-family:var(--mono);font-size:12.5px;background:var(--d-fill-2);color:var(--fg);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere;word-break:break-word}
 .md pre{margin:0 0 16px;padding:16px;border:1px solid var(--d-line);border-radius:8px;background:var(--d-fill);overflow-x:auto;tab-size:2;text-align:left}
 .md pre code{display:block;padding:0;background:none;border-radius:0;font-size:13px;line-height:20px;white-space:pre}
 .md blockquote{margin:0 0 16px;padding:0 0 0 16px;border-left:2px solid var(--d-line-2);color:var(--fg2)}
@@ -523,7 +523,7 @@ button{font:inherit;color:inherit}
 .md table{display:table;width:100%;max-width:100%;border-collapse:collapse;border-spacing:0;table-layout:auto;margin:0 0 16px;font-size:13px;line-height:1.6;border:1px solid var(--d-line)}
 .md th,.md td{padding:8px 12px;border:1px solid var(--d-line);vertical-align:top;overflow-wrap:anywhere;word-break:normal}
 .md th{font-size:11px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--fg3);white-space:nowrap;background:var(--d-fill);text-align:left}
-.md td{background:transparent;text-align:justify;text-justify:inter-ideograph}
+.md td{background:transparent;text-align:left}
 .md td:first-child{overflow-wrap:break-word}
 .md td:first-child code{white-space:nowrap}
 .md th:not(:last-child),.md td:not(:last-child){min-width:128px}
@@ -587,6 +587,7 @@ button{font:inherit;color:inherit}
   .md td::before{content:attr(data-label);position:absolute;left:0;top:4px;width:96px;font-size:12px;font-weight:500;line-height:1.6;color:var(--fg3);white-space:normal;overflow-wrap:normal;word-break:normal}
   .md td:not([data-label]){padding-left:0}
   .md td:not([data-label])::before{display:none}
+  .md td:first-child code{white-space:normal}
   .md td code{word-break:normal;overflow-wrap:anywhere}
   .md pre{overflow-x:visible}
   .md pre code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
@@ -607,12 +608,12 @@ button{font:inherit;color:inherit}
   <aside class="tree" id="doc-tree" aria-label="文档文件树">
     <div class="tree-head">
       <a class="tree-brand" href="/"><svg class="logo-mark" viewBox="7 -3 128 161.6217803955078" width="20" height="20" aria-hidden="true" focusable="false"><path fill="#8A6DB1" d="M61 86.1962L26.5 106.115C22.5 108.424 17.5 105.537 17.5 100.919L17.5 61.0814C17.5 56.4626 22.5 53.5759 26.5 55.8853L61 75.8038C65 78.1133 65 83.8867 61 86.1962Z"/><path fill="#8A6DB1" d="M119 53.1962L84.5 73.1147C80.5 75.4241 75.5 72.5374 75.5 67.9186L75.5 28.0814C75.5 23.4626 80.5 20.5759 84.5 22.8853L119 42.8038C123 45.1132 123 50.8868 119 53.1962Z"/><path fill="#6E5494" d="M72.3109 27.8923L72.3109 67.7295C72.3109 72.3483 67.3109 75.235 63.3109 72.9256L28.8109 53.007C24.8109 50.6976 24.8109 44.9241 28.8109 42.6147L63.3109 22.6962C67.3109 20.3867 72.3109 23.2735 72.3109 27.8923Z"/><path fill="#6E5494" d="M72.3109 93.8923L72.3109 133.729C72.3109 138.348 67.3109 141.235 63.3109 138.926L28.8109 119.007C24.8109 116.698 24.8109 110.924 28.8109 108.615L63.3109 88.6962C67.3109 86.3867 72.3109 89.2735 72.3109 93.8923Z"/><circle cx="101" cy="96" r="12" fill="#5A4378"/></svg><span>eInkViews</span></a>
-      <span class="tree-ver">v1.0.61</span>
+      <span class="tree-ver">v1.0.79</span>
       <button type="button" class="tree-close" aria-label="关闭文件树">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </div>
-    <nav class="tree-scroll" aria-label="文档文件列表"><div class="tree-group"><button type="button" class="tree-folder" data-tree-toggle="project" aria-expanded="true"><svg class="tf-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg><span class="tf-name">项目文档</span></button><div class="tree-kids" data-tree-kids="project"><a class="tree-file" href="/docs"><span class="tf-title">README.md</span></a></div></div><div class="tree-group"><button type="button" class="tree-folder" data-tree-toggle="plugins" aria-expanded="true"><svg class="tf-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg><span class="tf-name">插件文档</span><span class="tf-count">14</span></button><div class="tree-kids" data-tree-kids="plugins"><a class="tree-file" href="/docs/plugins/color_test"><span class="tf-title">color_test</span></a><a class="tree-file" href="/docs/plugins/color_test_4c"><span class="tf-title">color_test_4c</span></a><a class="tree-file" href="/docs/plugins/formula1"><span class="tf-title">formula1</span></a><a class="tree-file" href="/docs/plugins/github"><span class="tf-title">github</span></a><a class="tree-file" href="/docs/plugins/lunar"><span class="tf-title">lunar</span></a><a class="tree-file" href="/docs/plugins/miniflux"><span class="tf-title">miniflux</span></a><a class="tree-file" href="/docs/plugins/mmc_calendar"><span class="tf-title">mmc_calendar</span></a><a class="tree-file" href="/docs/plugins/openmeteo"><span class="tf-title">openmeteo</span></a><a class="tree-file" href="/docs/plugins/plugin_template"><span class="tf-title">plugin_template</span></a><a class="tree-file" href="/docs/plugins/schedule"><span class="tf-title">schedule</span></a><a class="tree-file" href="/docs/plugins/steam"><span class="tf-title">steam</span></a><a class="tree-file on" href="/docs/plugins/weather_landscape" aria-current="page"><span class="tf-title">weather_landscape</span></a><a class="tree-file" href="/docs/plugins/wikipedia"><span class="tf-title">wikipedia</span></a><a class="tree-file" href="/docs/plugins/zhihu"><span class="tf-title">zhihu</span></a></div></div></nav>
+    <nav class="tree-scroll" aria-label="文档文件列表"><div class="tree-group"><button type="button" class="tree-folder" data-tree-toggle="project" aria-expanded="true"><svg class="tf-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg><span class="tf-name">项目文档</span></button><div class="tree-kids" data-tree-kids="project"><a class="tree-file" href="/docs"><span class="tf-title">README.md</span></a><a class="tree-file" href="/docs/cli"><span class="tf-title">CLI.md</span></a></div></div><div class="tree-group"><button type="button" class="tree-folder" data-tree-toggle="plugins" aria-expanded="true"><svg class="tf-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg><span class="tf-name">插件文档</span><span class="tf-count">14</span></button><div class="tree-kids" data-tree-kids="plugins"><a class="tree-file" href="/docs/plugins/color_test"><span class="tf-title">color_test</span></a><a class="tree-file" href="/docs/plugins/color_test_4c"><span class="tf-title">color_test_4c</span></a><a class="tree-file" href="/docs/plugins/formula1"><span class="tf-title">formula1</span></a><a class="tree-file" href="/docs/plugins/github"><span class="tf-title">github</span></a><a class="tree-file" href="/docs/plugins/lunar"><span class="tf-title">lunar</span></a><a class="tree-file" href="/docs/plugins/miniflux"><span class="tf-title">miniflux</span></a><a class="tree-file" href="/docs/plugins/mmc_calendar"><span class="tf-title">mmc_calendar</span></a><a class="tree-file" href="/docs/plugins/openmeteo"><span class="tf-title">openmeteo</span></a><a class="tree-file" href="/docs/plugins/plugin_template"><span class="tf-title">plugin_template</span></a><a class="tree-file" href="/docs/plugins/schedule"><span class="tf-title">schedule</span></a><a class="tree-file" href="/docs/plugins/steam"><span class="tf-title">steam</span></a><a class="tree-file on" href="/docs/plugins/weather_landscape" aria-current="page"><span class="tf-title">weather_landscape</span></a><a class="tree-file" href="/docs/plugins/wikipedia"><span class="tf-title">wikipedia</span></a><a class="tree-file" href="/docs/plugins/zhihu"><span class="tf-title">zhihu</span></a></div></div></nav>
     <div class="tree-foot">
       <a href="/">首页</a>
       
@@ -633,7 +634,7 @@ button{font:inherit;color:inherit}
     </header>
     <div class="scroll" id="doc-scroll">
       <div class="content">
-        <main class="main"><header class="doc-head" id="overview"><div class="kicker">插件文档</div><h1 class="doc-h1">weather_landscape</h1><p class="pmeta">1.0.0 · 1 条路由</p><div class="pgroups"><span class="pgroups-k">可用用户组</span><div class="ptags"><span class="chip chip-all">全部用户组</span></div></div></header><section class="doc-region" id="routes-params"><h2 class="region-title">路由与参数</h2><div class="sec">路由</div><div class="rt"><span class="m">GET</span><div class="rtb"><span class="p">/weather_landscape/view/weather_landscape</span><div class="rtsub"><span class="rtsub-k">尺寸</span><span class="rtsub-v">h2xl</span><span class="rtsub-v">hxl</span></div></div></div><div class="sec">插件参数</div><div class="pmrow"><span class="pmk">key</span><span class="pmk">lat</span><span class="pmk">lon</span><span class="pmk">pressure_max</span><span class="pmk">pressure_min</span><span class="pmk">units</span></div></section><section class="doc-region" id="doc-body"><article class="md"><h1 id="weather-landscape-插件">Weather Landscape 插件</h1>
+        <main class="main"><header class="doc-head" id="overview"><div class="kicker">插件文档</div><h1 class="doc-h1">weather_landscape</h1><p class="pmeta">1.0.0 · 1 条路由</p></header><section class="doc-region" id="routes-params"><h2 class="region-title">路由与参数</h2><div class="sec">路由</div><div class="rt"><span class="m">GET</span><div class="rtb"><span class="p">/weather_landscape/view/weather_landscape</span><div class="rtsub"><span class="rtsub-k">尺寸</span><span class="rtsub-v">h2xl</span><span class="rtsub-v">hxl</span></div></div></div><div class="sec">插件参数</div><div class="pmrow"><span class="pmk">key</span><span class="pmk">lat</span><span class="pmk">lon</span><span class="pmk">pressure_max</span><span class="pmk">pressure_min</span><span class="pmk">units</span></div></section><section class="doc-region" id="doc-body"><article class="md"><h1 id="weather-landscape-插件">Weather Landscape 插件</h1>
 <p>基于 OpenWeatherMap 的横屏风景天气图：左侧房子与时钟，右侧一条温度曲线贯穿全宽，
 曲线上分布云、雨、雪、风向树与正午/午夜的花，壁炉烟雾的倾角随当地气压变化。</p>
 <h2 id="请求方式">请求方式</h2>

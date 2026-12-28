@@ -44,7 +44,9 @@ def _add_table_labels(tokens):
     in_body = False
     col = 0
     for i, tok in enumerate(tokens):
-        if tok.type == 'thead_open':
+        if tok.type == 'table_open':
+            headers = []
+        elif tok.type == 'thead_open':
             in_head = True
         elif tok.type == 'thead_close':
             in_head = False

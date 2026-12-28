@@ -470,6 +470,11 @@ def _code_version():
                 h.update(f.read())
         except OSError:
             h.update(b'\x00missing')
+    try:
+        from modules.app_core import FRAMEWORK_VERSION
+        h.update(FRAMEWORK_VERSION.encode('utf-8'))
+    except Exception:
+        h.update(b'\x00version')
     _code_version_cache = h.hexdigest()[:20]
     return _code_version_cache
 
