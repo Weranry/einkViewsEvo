@@ -204,7 +204,7 @@ def _local_now(policy, now, tz):
     if now is None:
         from modules.utils.timezone import now_in_timezone
         effective = tz if tz not in (None, '') else (policy.get('timezone') or None)
-        return now_in_timezone(effective)
+        return now_in_timezone(effective).replace(tzinfo=None)
     if now.tzinfo is None:
         return now
     tzinfo = tzinfo_of(tz if tz not in (None, '') else policy.get('timezone'))
