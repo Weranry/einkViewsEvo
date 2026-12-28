@@ -27,17 +27,13 @@ def _group(sub, name, text):
 def build_parser():
     parser = argparse.ArgumentParser(
         prog='cli.py',
-        description='eInkViews 命令行管理入口（进程外运行，直接读写库与 git）',
+        description='eInkViews 管理命令',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog='''示例:
   %s status
-  %s doctor
   %s update check
-  %s update apply --dry-run
   %s update apply -y --restart
-  %s cfg get DEFAULT_ROTATE
-  %s shell
-''' % ((ENTRY,) * 7),
+''' % ((ENTRY,) * 3),
     )
     sub = parser.add_subparsers(dest='cmd', metavar='<命令>')
 
@@ -70,7 +66,7 @@ def build_parser():
     p = svc.add_parser('install', help='打印可直接落地的 systemd unit')
     p.set_defaults(fn=cmd_update.cmd_svc_install)
 
-    p = sub.add_parser('reload', help='重载（当前等价于 svc restart）')
+    p = sub.add_parser('reload', help='等价于 svc restart')
     p.set_defaults(fn=cmd_update.cmd_svc_restart)
 
     pl = _group(sub, 'plugin', '插件启停与清单')
@@ -144,10 +140,10 @@ def build_parser():
     p.set_defaults(fn=cmd_data.cmd_code_revoke)
     p.add_argument('code')
 
-    p = sub.add_parser('docs', help='文档站（随服务自动刷新，进程外不重建）')
+    p = sub.add_parser('docs', help='文档站，此处不重建')
     p.set_defaults(fn=cmd_ops.cmd_docs_rebuild)
 
-    p = sub.add_parser('shell', help='交互式，提示符 eink>')
+    p = sub.add_parser('shell', help='交互式会话，eink> 提示符')
     p.set_defaults(fn=None)
     return parser
 

@@ -43,7 +43,7 @@ python -B cli.py shell           # 交互式，提示符 eink>
 | `docs` | 文档站是随服务自动刷新的，这里只提示、不重建 |
 | `shell` | 交互式会话，一行一条，`exit` 退出 |
 
-每条命令的参数用 `--help` 看，例：`python -B cli.py update --help`。服务内控制台同理，敲 `help update`。
+参数用 `--help` 看，例：`python -B cli.py update --help`。
 
 ## 常用流程
 

@@ -38,27 +38,25 @@ def startup_banner():
 def print_help():
     """两段：进程内那几条（要 app 对象），运维那套（与 cli.py 同一份注册表）。"""
     rows_local = [
-        ('help', '显示此帮助；`help <命令>` 看某条命令的全部参数'),
+        ('help', '显示此帮助，help <命令> 看参数'),
         ('routes', '列出所有路由及其参数'),
         ('plugins', '列出所有插件及其描述'),
         ('config', '显示当前配置参数'),
         ('auth', '显示鉴权状态与白名单'),
-        ('cache', '缓存统计（读进程内内存，等同 cache stat）'),
-        ('clearcache', '清空缓存（等同 cache clear）'),
-        ('stats', '显示持久化统计信息'),
-        ('exit', '停止服务并退出程序'),
+        ('cache', '缓存统计'),
+        ('clearcache', '清空缓存'),
+        ('stats', '持久化统计'),
+        ('exit', '退出'),
     ]
     from modules.cli import top_help
     rows_ops = top_help()
     width = max(len(name) for name, _ in rows_local + rows_ops) + 3
     print('\n 可用命令:')
-    print('\n  进程内')
     for name, text in rows_local:
         print('   %-*s%s' % (width, name, text))
-    print('\n  运维（与 `python -B cli.py <命令>` 同一份实现，参数写法一致）')
+    print()
     for name, text in rows_ops:
         print('   %-*s%s' % (width, name, text))
-    print('\n 子命令：`help update` 或 `update --help` 看该命令的完整用法')
 
 
 def print_routes(app):
