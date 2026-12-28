@@ -89,6 +89,19 @@ def get_total_uptime_seconds():
     return row['total'] if row else 0
 
 
+def get_running_session():
+    """当前未闭合的会话（服务正在跑时的这一条），没有则 None。
+
+    `uptime_seconds` 由 SQLite 按当前时刻现算，不依赖进程内计时。
+    """
+    return _exec(
+        "SELECT id, start_time, mode, version, "
+        "CAST((julianday('now') - julianday(start_time)) * 86400 AS INTEGER) AS uptime_seconds "
+        'FROM server_sessions WHERE end_time IS NULL ORDER BY id DESC LIMIT 1',
+        fetch_one=True,
+    )
+
+
 def get_session_stats(limit=100):
     """每次启动会话：持续时间 + 期间请求量/错误量（单次 JOIN 聚合，避免逐会话子查询）"""
     return _exec(

@@ -14,7 +14,7 @@ from modules.cli import cmd_data, cmd_ops, cmd_self, cmd_status, cmd_update, con
 ENTRY = 'einkviews'
 
 # 顶级命令名：服务内控制台（run_core.console_listener）拿它判断「这行该不该转给 CLI」
-TOP_COMMANDS = ('status', 'doctor', 'update', 'svc', 'reload', 'plugin', 'cfg',
+TOP_COMMANDS = ('status', 'uptime', 'doctor', 'update', 'svc', 'reload', 'plugin', 'cfg',
                 'cache', 'log', 'db', 'acct', 'code', 'docs', 'self', 'shell')
 
 
@@ -39,6 +39,9 @@ def build_parser():
 
     sub.add_parser('status', help='版本 / 模式 / 端口 / 库 / 插件 / git 一屏状态'
                    ).set_defaults(fn=cmd_status.cmd_status)
+    p = sub.add_parser('uptime', help='运行时间：本次、累计、首次启动、最近几次会话')
+    p.set_defaults(fn=cmd_status.cmd_uptime)
+    p.add_argument('-n', type=int, default=5, help='列出最近几次启动，默认 5')
     sub.add_parser('doctor', help='七项自检：库、端口、git、依赖、插件、时区、磁盘'
                    ).set_defaults(fn=cmd_status.cmd_doctor)
 

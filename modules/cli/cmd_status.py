@@ -48,6 +48,76 @@ def _git_info():
     return {'head': head, 'dirty': dirty}
 
 
+def _service_alive():
+    """端口能不能连：只看库里的会话会误判，进程被强杀时会留下未闭合的会话。"""
+    try:
+        with socket.create_connection(('127.0.0.1', context.port()), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+def _runtime():
+    """本次运行 / 累计运行 / 首次启动。库不可用时全 None，status 照常输出其它行。"""
+    data = {'uptime': None, 'total': None, 'since': None, 'session': None}
+    try:
+        context.ensure_db()
+        from modules.database import stats as db_stats
+        from modules.utils.timezone import fmt_duration, utc_string_to_local
+        running = db_stats.get_running_session()
+        data['session'] = running
+        if running and _service_alive():
+            data['uptime'] = fmt_duration(running['uptime_seconds'])
+        elif running:
+            data['uptime'] = '服务未运行（会话未闭合）'
+        else:
+            data['uptime'] = '-  服务未运行'
+        data['total'] = fmt_duration(db_stats.get_total_uptime_seconds())
+        since = db_stats.get_server_info('first_startup')
+        data['since'] = utc_string_to_local(since) if since else '-'
+    except Exception:
+        pass
+    return data
+
+
+def cmd_uptime(args):
+    """运行时间：本次、累计、首次启动 + 最近几次会话。"""
+    context.ensure_db()
+    from modules.database import stats as db_stats
+    from modules.utils.timezone import fmt_duration, utc_string_to_local
+
+    first = db_stats.get_server_info('first_startup')
+    last = db_stats.get_server_info('last_startup')
+    running = db_stats.get_running_session()
+    alive = _service_alive()
+    if running and alive:
+        uptime = '%s  %s %s' % (fmt_duration(running['uptime_seconds']),
+                                running['mode'], running['version'])
+    elif running:
+        uptime = '服务未运行（会话未闭合，%s 起）' % utc_string_to_local(running['start_time'])
+    else:
+        uptime = '-  服务未运行'
+    pairs = [
+        ('first_startup', utc_string_to_local(first) if first else '-'),
+        ('last_startup', utc_string_to_local(last) if last else '-'),
+        ('uptime', uptime),
+        ('total_uptime', fmt_duration(db_stats.get_total_uptime_seconds())),
+        ('sessions', db_stats.get_session_count()),
+    ]
+    out.kv(pairs)
+
+    n = getattr(args, 'n', 5) or 5
+    sessions = db_stats.get_session_stats(limit=n)
+    if sessions:
+        print()
+        out.rows(
+            [[utc_string_to_local(s['start_time']), s['mode'], s['version'],
+              fmt_duration(s['uptime_seconds']), s['requests']] for s in sessions],
+            head=['started', 'mode', 'version', 'uptime', 'requests'],
+        )
+    return 0
+
+
 def cmd_status(args):
     from modules.app_core import FRAMEWORK_VERSION
     from modules import config_store
@@ -69,12 +139,16 @@ def cmd_status(args):
 
     data = _counts()
     git = _git_info()
+    runtime = _runtime()
 
     pairs = [
         ('version', version),
         ('mode', mode),
         ('port', context.port()),
         ('python', '%s (%s)' % (sys.version.split()[0], 'venv' if sys.prefix != sys.base_prefix else 'system')),
+        ('uptime', runtime['uptime']),
+        ('total', runtime['total']),
+        ('since', runtime['since']),
         ('db', '%s  %s' % (path, out.human_size(size)) if size is not None else path),
         ('accounts', data['accounts']),
         ('groups', data['groups']),
