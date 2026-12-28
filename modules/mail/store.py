@@ -221,16 +221,6 @@ def counts():
     return out
 
 
-def recent_for_email(email, kind, seconds):
-    """该邮箱在最近 N 秒内是否已收过同类邮件（用于冷却，避免邮件轰炸）。"""
-    row = _exec(
-        'SELECT 1 FROM mail_outbox WHERE to_email = ? COLLATE NOCASE AND kind = ?'
-        " AND created_at >= datetime('now', ?) LIMIT 1",
-        (email or '', kind or '', f'-{max(1, int(seconds))} seconds'), fetch_one=True,
-    )
-    return row is not None
-
-
 def purge_old(days=30):
     deleted = _exec(
         "DELETE FROM mail_outbox WHERE status IN ('sent', 'failed')"

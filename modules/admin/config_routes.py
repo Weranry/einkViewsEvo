@@ -34,6 +34,19 @@ for _groups in CONFIG_GROUPS.values():
 # 这两项在那边既改不了什么、也没地方用，面板里不列（见 admin_config）
 _LOCAL_ONLY_KEYS = ('FIRMWARE_FLASH_ENABLED', 'FIRMWARE_REPO')
 
+# 登录凭据三开关：至少保留一种，单条保存与导入两条路径共用同一判定
+LOGIN_CHANNEL_KEYS = ('LOGIN_BY_NAME', 'LOGIN_BY_UID', 'LOGIN_BY_EMAIL')
+
+
+def _bool_value(v):
+    from modules.utils.config_value import parse_config_value
+    parsed = parse_config_value(v)
+    if isinstance(parsed, bool):
+        return parsed
+    if isinstance(parsed, (int, float)):
+        return bool(parsed)
+    return str(parsed).strip().lower() in ('true', '1', 'yes', 'on')
+
 def _labels_with_options(lang=None):
     """CONFIG_LABELS + 那些「取值集合固定」项的候选值（面板据此渲染下拉 / 复选）。
 
@@ -151,6 +164,13 @@ def _validate_config_value(key, value, lang=None):
             default_fmt = _norm_fmt(cfg.DEFAULT_IMAGE_FORMAT)
             if default_fmt and default_fmt in blocked:
                 return (t('config.err_blacklist_default', lang, name=default_fmt.upper()), 400)
+    if key in LOGIN_CHANNEL_KEYS:
+        # 另外两项取当前生效值，只拿这一项的新值与它们合起来看是否全关
+        import config as cfg
+        effective = {k: bool(getattr(cfg, k, True)) for k in LOGIN_CHANNEL_KEYS}
+        effective[key] = _bool_value(value)
+        if not any(effective.values()):
+            return (t('config.err_login_need_one', lang), 400)
     return None
 
 
@@ -177,15 +197,6 @@ async def admin_save_config(request: Request):
             return error_response(err[0], err[1])
     from modules.database.states import save_config_override, delete_config_override
     from modules import config_store
-
-    def _bool_value(v):
-        from modules.utils.config_value import parse_config_value
-        parsed = parse_config_value(v)
-        if isinstance(parsed, bool):
-            return parsed
-        if isinstance(parsed, (int, float)):
-            return bool(parsed)
-        return str(parsed).strip().lower() in ('true', '1', 'yes', 'on')
 
     if value is None:
         delete_config_override(key)
@@ -316,12 +327,26 @@ def _import_config(app, payload, lang=None, allow_sensitive=True):
 
     # 1) 全局配置项：白名单 = CONFIG_LABELS 登记的键
     incoming = payload.get('config') or {}
+    # 登录凭据三开关至少保留一种：逐项校验只看得到单条新值，先按导入后的最终值算一遍，
+    # 全被关掉时把包里这三项逐条拒绝（不影响其余配置项导入）
+    login_rejected = set()
+    login_incoming = [k for k in incoming if k in LOGIN_CHANNEL_KEYS]
+    if login_incoming:
+        import config as cfg
+        merged = {k: bool(getattr(cfg, k, True)) for k in LOGIN_CHANNEL_KEYS}
+        for k in login_incoming:
+            merged[k] = _bool_value(incoming[k])
+        if not any(merged.values()):
+            login_rejected = set(login_incoming)
     for key, value in incoming.items():
         if key not in CONFIG_LABELS:
             result['config']['skipped'].append(key)
             continue
         if key in SENSITIVE_KEYS and not allow_sensitive:
             result['config']['rejected'].append({'key': key, 'message': t('config.err_super_only', lang)})
+            continue
+        if key in login_rejected:
+            result['config']['rejected'].append({'key': key, 'message': t('config.err_login_need_one', lang)})
             continue
         err = _validate_config_value(key, value, lang)
         if err is not None:

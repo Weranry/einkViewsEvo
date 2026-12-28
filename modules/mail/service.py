@@ -41,21 +41,6 @@ def notify_reset_code(account, code, ttl_minutes):
     return bool(_guard(_do))
 
 
-def notify_account_list(email, accounts):
-    """忘记账号：把该邮箱下的账号列表发到该邮箱（不含验证码）。"""
-    if not feature_enabled('MAIL_FEATURE_ACCOUNT_LIST'):
-        return False
-    if not accounts:
-        return False
-    settings = get_settings()
-    subject, text, body_html = templates.account_list(settings, accounts)
-
-    def _do():
-        return store.enqueue(email, subject, text, body_html,
-                             kind='account_list', sensitive=1)
-    return bool(_guard(_do))
-
-
 def notify_registration_pending(account):
     if not feature_enabled('MAIL_FEATURE_REGISTER_REVIEW'):
         return False

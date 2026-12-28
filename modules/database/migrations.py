@@ -185,6 +185,41 @@ def _max_devices_unlimited_migration(version):
 
 # 版本号必须递增，且**只追加不修改**（已发布的版本号一旦改动，老库会重复执行或漏执行）。
 # 加列迁移按依赖顺序排列：数据迁移必须排在被它引用的列之后。
+def _account_email_unique_migration(version):
+    """账号邮箱唯一（不区分大小写，空邮箱不参与）：先清掉存量重复，再建部分唯一索引。
+
+    一个邮箱只对应一个账号：邮箱登录按邮箱定位账号、找回密码只填邮箱，都依赖这条唯一性。
+    存量里若有多账号共用邮箱（按 COLLATE NOCASE 判重），保留 id 最小的那条，其余置空邮箱，
+    管理员可在账号编辑里重新填写。check 以索引是否存在为准，已建过索引的库只补版本记录。
+    """
+    index_name = 'idx_accounts_email_nocase'
+
+    def check(conn):
+        if not _table_exists(conn, 'accounts'):
+            return True
+        cur = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?", (index_name,))
+        return cur.fetchone() is not None
+
+    def apply(conn):
+        if not _table_exists(conn, 'accounts'):
+            return
+        dup_groups = conn.execute(
+            "SELECT email COLLATE NOCASE AS norm FROM accounts WHERE email <> '' "
+            "GROUP BY email COLLATE NOCASE HAVING COUNT(*) > 1").fetchall()
+        for (norm,) in dup_groups:
+            ids = [row[0] for row in conn.execute(
+                "SELECT id FROM accounts WHERE email <> '' AND email = ? COLLATE NOCASE "
+                "ORDER BY id", (norm,)).fetchall()]
+            for dup_id in ids[1:]:
+                conn.execute("UPDATE accounts SET email = '' WHERE id = ?", (dup_id,))
+        conn.execute(
+            f"CREATE UNIQUE INDEX IF NOT EXISTS {index_name}"
+            " ON accounts(email COLLATE NOCASE) WHERE email <> ''")
+
+    return (version, 'accounts 邮箱唯一（不区分大小写，空邮箱除外）', check, apply)
+
+
 MIGRATIONS = [
     _add_column(1, 'accounts.password', 'accounts', 'password',
                 "ALTER TABLE accounts ADD COLUMN password TEXT NOT NULL DEFAULT ''"),
@@ -477,6 +512,8 @@ MIGRATIONS = [
     # 每次请求都会全表扫 devices（2 万台上实测多付约 0.7ms）。
     _add_index(71, 'devices 令牌哈希索引', 'devices', 'idx_devices_token',
                'CREATE INDEX IF NOT EXISTS idx_devices_token ON devices(token_hash)'),
+    # 邮箱唯一：邮箱登录与只填邮箱找回密码的前提。存量重复按「保留最早、其余置空」清理后建索引。
+    _account_email_unique_migration(72),
 ]
 
 LATEST_VERSION = max(item[0] for item in MIGRATIONS)

@@ -611,6 +611,10 @@ def init_db():
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_name_nocase ON accounts(lower(name))")
     except sqlite3.IntegrityError:
         pass
+    # 邮箱唯一（不区分大小写，空邮箱不参与）：迁移 72 已做存量去重并建索引，这里兜底幂等
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_email_nocase"
+        " ON accounts(email COLLATE NOCASE) WHERE email <> ''")
 
     # 老库的 `users` 表（accounts/evkeys 之前的那套账号体系）一次性导入。
     # 这不是结构变更、也没有版本可言，所以留在初始化流程里，不进 migrations。

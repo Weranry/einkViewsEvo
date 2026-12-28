@@ -61,6 +61,9 @@ CONFIG_LABELS = {
     'LOG_BACKUP_COUNT':          {'label':'日志保留份数','desc':'轮转时保留 xxx.log.1 / .2 … 的份数；0 = 不留历史（超出即清空当前文件）','category':'数据'},
     'AUTH_CACHE_TTL':            {'label':'认证缓存 TTL','desc':'用户查询缓存过期秒数','category':'性能'},
     'AUTH_CACHE_MAXSIZE':        {'label':'认证缓存上限','desc':'认证缓存最大条目数；建议不小于在线设备数（每个活跃 EVkey 一条），偏小会让每个请求都回落到查库','category':'性能'},
+    'LOGIN_BY_NAME':             {'label':'账号名登录','desc':'True=允许用账号名登录；False=输入账号名一律按凭据错误处理。与 UID / 邮箱登录至少保留一种','category':'访问'},
+    'LOGIN_BY_UID':              {'label':'UID 登录','desc':'True=允许用纯数字 UID 登录；False=输入纯数字一律按凭据错误处理。与账号名 / 邮箱登录至少保留一种','category':'访问'},
+    'LOGIN_BY_EMAIL':            {'label':'邮箱登录','desc':'True=允许用账号绑定的邮箱登录；False=输入含 @ 一律按凭据错误处理。与账号名 / UID 登录至少保留一种','category':'访问'},
     'LOGIN_GUARD_ENABLE':        {'label':'启用登录防撞库','desc':'True=连续登录失败达阈值后临时锁定','category':'访问'},
     'LOGIN_MAX_FAILS':           {'label':'失败次数阈值','desc':'窗口内连续失败达到该次数即锁定（按账号与来源 IP 分别计数）','category':'访问'},
     'LOGIN_WINDOW_SECONDS':      {'label':'失败计数窗口','desc':'秒；只统计该时间窗内的失败次数','category':'访问'},
@@ -139,6 +142,7 @@ CONFIG_LABELS = {
 # 若不单独收口，一个只被授予「缓存」分页的管理员也能改白名单/Redis/高级模式口令。
 SENSITIVE_KEYS = frozenset({
     'AUTH_ENABLE', 'AUTH_WHITELIST', 'EVKEY_APPROVAL_REQUIRED',
+    'LOGIN_BY_NAME', 'LOGIN_BY_UID', 'LOGIN_BY_EMAIL',
     'LOGIN_GUARD_ENABLE', 'LOGIN_MAX_FAILS', 'LOGIN_WINDOW_SECONDS',
     'LOGIN_LOCK_SECONDS', 'LOGIN_GUARD_MAXSIZE', 'TRUST_PROXY_HEADERS',
     'JWT_REMEMBER_DAYS', 'REGISTRATION_ENABLED', 'EVKEY_REGISTRATION_ENABLED',
@@ -171,6 +175,9 @@ CONFIG_GROUPS = {
         ('访问控制', [
             'AUTH_ENABLE', 'AUTH_WHITELIST', 'TRUST_PROXY_HEADERS', 'METRICS_TOKEN',
             'MCP_ENABLE',
+        ]),
+        ('登录凭据', [
+            'LOGIN_BY_NAME', 'LOGIN_BY_UID', 'LOGIN_BY_EMAIL',
         ]),
         ('登录与防撞库', [
             'LOGIN_GUARD_ENABLE', 'LOGIN_MAX_FAILS', 'LOGIN_WINDOW_SECONDS',

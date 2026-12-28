@@ -43,26 +43,6 @@ def reset_code(settings, account_name, code, ttl_minutes):
     return subject, body, _html_body(f'{body}\n\n{_footer(lang)}')
 
 
-def account_list(settings, accounts):
-    lang = _lang()
-    subject = t('mail.tpl.account_list_subject', lang, site='eInkViews')
-    items = []
-    for acct in accounts:
-        if acct.get('pending_review'):
-            status = t('mail.account_status_pending', lang)
-        elif acct.get('enabled'):
-            status = t('mail.account_status_enabled', lang)
-        else:
-            status = t('mail.account_status_disabled', lang)
-        items.append(t('mail.tpl.account_list_item', lang,
-                       name=acct.get('name', ''), uid=acct.get('uid') or '-',
-                       status=status))
-    body = t('mail.tpl.account_list_body', lang,
-             items='\n'.join(items) or t('mail.tpl.account_list_empty', lang))
-    text = f'{body}\n\n{_footer(lang)}'
-    return subject, text, _html_body(text)
-
-
 def _url_line(settings, lang):
     url = _login_url(settings)
     return t('mail.tpl.site_line', lang, url=url) if url else ''

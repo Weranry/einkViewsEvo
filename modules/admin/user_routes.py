@@ -92,13 +92,17 @@ async def admin_create_account(request: Request):
         if target_group and is_admin_category(target_group.get('category')):
             return error_response(t_req(request, 'user.super_only_admin_group'), 403)
     try:
-        from modules.database.accounts import create_account, account_name_exists, is_numeric_identifier
-        # 与注册同一约束：账号名不能是纯数字，否则「按 uid 登录」没法与账号名消歧
-        if is_numeric_identifier(name):
-            return error_response(t_req(request, 'user.name_numeric'), 400)
+        from modules.database.accounts import (
+            create_account, account_name_exists, account_email_exists, is_valid_account_name)
+        # 与注册同一规则：英文字母开头，之后只能跟英文字母或数字
+        if not is_valid_account_name(name):
+            return error_response(t_req(request, 'user.name_invalid'), 400)
         # 查重要包含禁用/待审核账号，否则会撞 UNIQUE 约束、把数据库原始报错抛给前端
         if await asyncio.to_thread(account_name_exists, name):
             return error_response(t_req(request, 'user.name_taken'), 409)
+        # 一个邮箱只能绑定一个账号（与注册同一口径）
+        if await asyncio.to_thread(account_email_exists, email):
+            return error_response(t_req(request, 'user.email_taken'), 409)
         # 建号要算一次 pbkdf2，下放线程，别让管理端的建号把事件循环占住
         aid = await asyncio.to_thread(
             create_account, name, password, int(group_id),
@@ -119,7 +123,8 @@ async def admin_update_account(account_id: int, request: Request):
     body = await _body(request)
     if body is None: return error_response(t_req(request, 'msg.bad_json'), 400)
     from modules.database.accounts import (
-        default_admin_account_id, update_account, get_account_row, is_numeric_identifier)
+        default_admin_account_id, update_account, get_account_row,
+        is_valid_account_name, account_email_exists)
     from modules.database.membership import get_membership, log_change
     # 内置管理账号是后台的兜底入口（唯一那个必然能进后台的账号），改它的组、启用状态
     # 或密码都等于把这个入口改掉
@@ -148,15 +153,19 @@ async def admin_update_account(account_id: int, request: Request):
         new_name = str(payload.get('name') or '').strip()
         if not new_name:
             return error_response(t_req(request, 'user.name_empty'), 400)
-        # 与注册/建号同一约束：改成纯数字会让该账号只能靠 uid 登录，且名字与编号撞车
-        if is_numeric_identifier(new_name):
-            return error_response(t_req(request, 'user.name_numeric'), 400)
+        # 与注册/建号同一规则；老账号可能不符合新字符集，只在真的改名时校验，
+        # 编辑其它字段（前端每次都会带上原账号名）不被卡住
+        if new_name != (before.get('name') or '') and not is_valid_account_name(new_name):
+            return error_response(t_req(request, 'user.name_invalid'), 400)
         payload['name'] = new_name
     # 邮箱只在传了才处理：老账号没有邮箱，编辑其它字段时不该被必填卡住
     if 'email' in payload:
         email = str(payload.get('email') or '').strip()
         if email and '@' not in email:
             return error_response(t_req(request, 'user.need_valid_email'), 400)
+        # 一个邮箱只能绑定一个账号（命中自己放行）
+        if email and await asyncio.to_thread(account_email_exists, email, account_id):
+            return error_response(t_req(request, 'user.email_taken'), 409)
         payload['email'] = email
     # 到期日 / 回落组只在传了才处理：账号编辑弹窗不改会员属性，
     # 用 body.get(..., 原值) 会把缺失字段误判成「改成空」

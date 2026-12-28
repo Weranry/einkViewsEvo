@@ -1,4 +1,5 @@
 import datetime
+import re
 import secrets
 
 from modules.database.core import _exec, _hash_password, _verify_password
@@ -24,9 +25,18 @@ def is_numeric_identifier(value):
     """纯数字串（仅 ASCII 数字）= 保留给 uid 登录。
 
     账号名不允许是纯数字，否则「10000」既可能是名字也可能是编号，登录入口无法消歧。
-    校验入口：注册、管理员建号、改名。
     """
     return bool(value) and value.isascii() and value.isdigit()
+
+
+# 账号名字符集：英文字母开头，之后只能跟英文字母或数字。
+# 这样既排除了纯数字（UID 专属）与含 @（邮箱通道专属），也让登录入口按形态分派没有歧义。
+_ACCOUNT_NAME_RE = re.compile(r'^[A-Za-z][A-Za-z0-9]*$')
+
+
+def is_valid_account_name(value):
+    """账号名合法形态：^[A-Za-z][A-Za-z0-9]*$。注册、管理员建号、管理员改名三处共用。"""
+    return bool(value) and _ACCOUNT_NAME_RE.fullmatch(value) is not None
 
 
 def _select_account(where, params):
@@ -72,18 +82,32 @@ def account_name_exists(name):
                  ((name or '').strip(),), fetch_one=True) is not None
 
 
-def get_account_for_reset(name, email):
-    """「找回密码申请」用的匹配：账号名与注册邮箱都对上才返回该行（两者都不区分大小写）。
+def get_account_by_email(email):
+    """按绑定邮箱找可用账号（不区分大小写）。邮箱全局唯一，只可能命中一条。
 
-    邮箱是唯一凭据，因此必须与账号名一起校验；只比邮箱会让任意人用一个邮箱
-    替别人申请重置（邮箱在多账号间并不保证唯一）。匹配成功后只生成待审批申请，
-    真正的新口令由管理员批准时生成，见 modules/database/password_resets.py。
+    找回密码、邮箱登录共用这一条查询；只认 enabled=1。
     """
+    email = (email or '').strip()
+    if not email:
+        return None
     return _select_account(
-        'a.name = ? COLLATE NOCASE AND a.email <> \'\' AND a.email = ? COLLATE NOCASE '
-        'AND a.enabled = 1',
-        ((name or '').strip(), (email or '').strip()),
+        "a.email <> '' AND a.email = ? COLLATE NOCASE AND a.enabled = 1",
+        (email,),
     )
+
+
+def account_email_exists(email, exclude_id=0):
+    """邮箱查重（不区分大小写，空邮箱不算占用）；exclude_id 用于改邮箱时放过自己。
+
+    包含禁用/待审核账号：库上另有部分唯一索引兜底，应用层先查一遍是为了给出可读报错。
+    """
+    email = (email or '').strip()
+    if not email:
+        return False
+    return _exec(
+        "SELECT 1 FROM accounts WHERE email <> '' AND email = ? COLLATE NOCASE AND id <> ?",
+        (email, int(exclude_id or 0)), fetch_one=True,
+    ) is not None
 
 
 def get_account_contact(account_id):
@@ -93,18 +117,6 @@ def get_account_contact(account_id):
         'a.group_id, g.name AS group_name FROM accounts a '
         'JOIN user_groups g ON a.group_id = g.id WHERE a.id = ?',
         (account_id,), fetch_one=True,
-    )
-
-
-def get_accounts_by_email(email, limit=50):
-    """「忘记账号」用：列出同一邮箱下的账号（邮箱不唯一，可能有多条）。"""
-    email = (email or '').strip()
-    if not email:
-        return []
-    return _exec(
-        'SELECT id, uid, name, email, enabled, pending_review, created_at FROM accounts'
-        " WHERE email <> '' AND email = ? COLLATE NOCASE ORDER BY id LIMIT ?",
-        (email, max(1, min(int(limit or 50), 200))), fetch_all=True,
     )
 
 
@@ -243,18 +255,21 @@ def _utc_now_str():
     return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
 
 
-def verify_account_login(identifier, password):
-    """identifier 可以是账号名或 uid。
+def verify_account_login(identifier, password, channel=None):
+    """identifier 按登录通道解释：'name' 账号名 / 'uid' 编号 / 'email' 绑定邮箱。
 
-    纯数字一律按 uid 解释（账号名已禁止纯数字，见 is_numeric_identifier），
-    所以这里不需要「先查名字再查编号」的回落——那种回落会让一个数字账号名把对应 uid 的登录抢走。
-
+    通道由路由层按输入形态决定（纯数字→uid，含 @ →email，其余→name），开关也在路由层判；
+    这里只做对应列的查询。账号名新规则已排除纯数字与 @，三条通道互不重叠。
     临时密码过了有效期直接按「密码错误」处理：字符串是 UTC 的 'YYYY-MM-DD HH:MM:SS'，
     与写入时同一种格式，直接字典序比较即可。
     """
     ident = (identifier or '').strip()
-    if is_numeric_identifier(ident):
+    if channel is None:
+        channel = 'uid' if is_numeric_identifier(ident) else ('email' if '@' in ident else 'name')
+    if channel == 'uid':
         where, params = 'a.uid = ? AND a.enabled = 1', (int(ident),)
+    elif channel == 'email':
+        where, params = "a.email <> '' AND a.email = ? COLLATE NOCASE AND a.enabled = 1", (ident,)
     else:
         # 账号名不区分大小写：登录入口与 get_account_by_name 走同一口径
         where, params = 'a.name = ? COLLATE NOCASE AND a.enabled = 1', (ident,)

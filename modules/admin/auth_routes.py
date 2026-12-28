@@ -37,6 +37,16 @@ async def auth_login(request: Request):
     if not username: return error_response(t_req(request, 'login.need_username'), 400)
     if not password: return error_response(t_req(request, 'login.need_password'), 400)
 
+    # 凭据通道按输入形态分派：纯数字 → UID，含 @ → 邮箱，其余 → 账号名。
+    # 对应开关在「设置 → 访问 → 登录凭据」；关掉的通道直接按凭据错误处理：
+    # 校验密码前就返回，不泄露账号是否存在，也不计入防撞库。
+    from modules.database.accounts import verify_account_login, is_numeric_identifier
+    channel = 'uid' if is_numeric_identifier(username) else ('email' if '@' in username else 'name')
+    import config
+    channel_flag = {'name': 'LOGIN_BY_NAME', 'uid': 'LOGIN_BY_UID', 'email': 'LOGIN_BY_EMAIL'}[channel]
+    if not getattr(config, channel_flag, True):
+        return error_response(t_req(request, 'login.bad_credentials'), 401)
+
     # 防撞库：账号与来源 IP 两个维度分别计数，校验密码前先看是否还在锁定期。
     # 账号名统一小写后再入键：名字本身不区分大小写，`Admin` 与 `admin` 是同一个账号，
     # 不折叠的话换一下大小写就能把锁定计数清零。
@@ -48,10 +58,9 @@ async def auth_login(request: Request):
             t_req(request, 'login.locked', locked=locked), 429, headers={'Retry-After': str(locked)}
         )
 
-    from modules.database.accounts import verify_account_login
     # 密码校验是同步 pbkdf2（10 万轮，本机约 35ms）：直接在协程里跑会把所有并发请求
     # 一起卡住，必须下放 worker 线程（与 auth.py 查库同一条理由）
-    acct = await asyncio.to_thread(verify_account_login, username, password)
+    acct = await asyncio.to_thread(verify_account_login, username, password, channel)
     if not acct:
         await login_guard.record_failure(guard_keys)
         return error_response(t_req(request, 'login.bad_credentials'), 401)
@@ -81,18 +90,21 @@ async def auth_register(request: Request):
     username = body.get('username', '').strip()
     password = body.get('password', '')
     email = (body.get('email') or '').strip()
-    note = body.get('note', '').strip()
     code = (body.get('code') or '').strip()
     if not username: return error_response(t_req(request, 'login.need_username'), 400)
     if not email or '@' not in email: return error_response(t_req(request, 'user.need_valid_email'), 400)
     if not password or len(password) < 6: return error_response(t_req(request, 'auth.pw_short'), 400)
-    from modules.database.accounts import create_account, account_name_exists, is_numeric_identifier
+    from modules.database.accounts import (
+        create_account, account_name_exists, account_email_exists, is_valid_account_name)
     from modules.database.groups import ensure_register_group, group_is_admin_category
-    # 纯数字用户名会把「按 uid 登录」的入口堵死，注册时直接拒绝
-    if is_numeric_identifier(username):
-        return error_response(t_req(request, 'register.name_numeric'), 400)
+    # 账号名规则：英文字母开头，之后只能跟英文字母或数字（见 accounts.is_valid_account_name）
+    if not is_valid_account_name(username):
+        return error_response(t_req(request, 'register.name_invalid'), 400)
     if account_name_exists(username):
         return error_response(t_req(request, 'register.name_taken'), 409)
+    # 一个邮箱只能绑定一个账号：注册 / 管理员建号 / 管理员改邮箱三处同一口径
+    if await asyncio.to_thread(account_email_exists, email):
+        return error_response(t_req(request, 'user.email_taken'), 409)
 
     from modules.database.activations import redeem, refund, expiry_after, purge_if_exhausted
     expires_on, fallback_group_id, code_id = '', 0, 0
@@ -123,7 +135,7 @@ async def auth_register(request: Request):
     try:
         # 建号要算一次 pbkdf2，同样下放线程，别让注册把事件循环占住
         aid = await asyncio.to_thread(
-            create_account, username, password, group_id, note, expires_on,
+            create_account, username, password, group_id, '', expires_on,
             fallback_group_id, email, 1 if pending else 0)
     except Exception as e:
         # 建号失败要把激活码名额还回去，否则用户白扣一次
@@ -161,31 +173,31 @@ async def auth_register(request: Request):
 async def auth_reset_request(request: Request):
     """忘记密码：提交申请，由管理员核实后发放一次性临时密码。
 
-    这里不再接受新口令：账号名 + 注册邮箱只能证明「申请人知道这两项」，不足以在
-    无人核实的情况下直接接管账号（邮箱也不全局唯一）。因此只登记待审批申请，
-    真正的新口令由管理员在面板里批准时随机生成，见 modules/database/password_resets.py。
+    只填绑定邮箱（邮箱全局唯一，一条邮箱对应一个账号），因此不再需要账号名。
+    这里不再接受新口令：只证明「申请人能收到该邮箱」不足以在无人核实的情况下直接接管账号。
+    因此只登记待审批申请，真正的新口令由管理员在面板里批准时随机生成，见
+    modules/database/password_resets.py。
 
-    响应刻意统一为成功：无论账号是否存在、邮箱是否匹配、是否处于限流锁定，
-    调用方都得到同一句话，避免把这里变成「查某个邮箱是否属于某账号」的探测接口。
+    响应刻意统一为成功：无论邮箱是否已注册、是否处于限流锁定，
+    调用方都得到同一句话，避免把这里变成「查某个邮箱是否注册过」的探测接口。
     失败仍计入防撞库（独立 resetreq 维度），否则邮箱可以拿来慢慢试。
     """
     body = await _body(request)
     if body is None: return error_response(t_req(request, 'msg.bad_json'), 400)
-    username = body.get('username', '').strip()
     email = (body.get('email') or '').strip()
-    if not username: return error_response(t_req(request, 'login.need_username'), 400)
-    if not email: return error_response(t_req(request, 'reset.need_registered_email'), 400)
+    if not email or '@' not in email:
+        return error_response(t_req(request, 'reset.need_registered_email'), 400)
 
     ok_message = JSONResponse({'success': True, 'message': t_req(request, 'reset.requested')})
     from modules.utils import login_guard
-    guard_keys = [f'resetreq:{username.lower()}', f'ip:{_client_ip(request)}']
+    guard_keys = [f'resetreq:{email.lower()}', f'ip:{_client_ip(request)}']
     if await login_guard.check(guard_keys):
         # 锁定期间静默丢弃：不建申请，也不告诉调用方「你被限流了」
         return ok_message
 
-    from modules.database.accounts import get_account_for_reset
+    from modules.database.accounts import get_account_by_email
     # 查库是同步 IO，照 login 的做法下放线程
-    acct = await asyncio.to_thread(get_account_for_reset, username, email)
+    acct = await asyncio.to_thread(get_account_by_email, email)
     if not acct:
         await login_guard.record_failure(guard_keys)
         return ok_message
@@ -194,10 +206,10 @@ async def auth_reset_request(request: Request):
     from modules.database.password_resets import create_request
     await asyncio.to_thread(create_request, acct['id'])
     # 顺手解掉登录维度的锁定：能证明是本人，就不该再被旧的失败计数挡在门外
-    await login_guard.record_success([f'user:{username.lower()}'])
+    await login_guard.record_success([f'user:{(acct.get("name") or "").lower()}'])
     return ok_message
 
-# ---- 邮件自助找回：账号列表 / 验证码 ----
+# ---- 邮件自助找回：验证码 ----
 
 _RESET_PURPOSE = 'reset_password'
 # 简单的按 IP 频次限制：邮件轰炸的主要入口是「换不同邮箱反复触发」，
@@ -242,20 +254,16 @@ async def auth_mail_options():
     from modules.mail.settings import feature_enabled
     return JSONResponse({
         'reset_code': await asyncio.to_thread(feature_enabled, 'MAIL_FEATURE_RESET_CODE'),
-        'account_list': await asyncio.to_thread(feature_enabled, 'MAIL_FEATURE_ACCOUNT_LIST'),
     })
 
 
 @router.post('/api/auth/reset-code/request')
 async def auth_reset_code_request(request: Request):
-    """发送找回密码验证码。响应统一，不暴露账号是否存在。"""
+    """发送找回密码验证码（只填绑定邮箱）。响应统一，不暴露邮箱是否注册过。"""
     body = await _body(request)
     if not isinstance(body, dict):
         return error_response(t_req(request, 'msg.bad_json'), 400)
-    username = (body.get('username') or '').strip()
     email = (body.get('email') or '').strip()
-    if not username:
-        return error_response(t_req(request, 'login.need_username'), 400)
     if not email or '@' not in email:
         return error_response(t_req(request, 'reset.need_registered_email'), 400)
     ok_message = JSONResponse({'success': True, 'message': t_req(request, 'reset.code_requested')})
@@ -266,8 +274,8 @@ async def auth_reset_code_request(request: Request):
     if not _allow_ip(_client_ip(request), 'reset-code', 20, 3600):
         return ok_message
 
-    from modules.database.accounts import get_account_for_reset
-    acct = await asyncio.to_thread(get_account_for_reset, username, email)
+    from modules.database.accounts import get_account_by_email
+    acct = await asyncio.to_thread(get_account_by_email, email)
     if not acct:
         return ok_message
 
@@ -298,25 +306,25 @@ async def auth_reset_code_request(request: Request):
 
 @router.post('/api/auth/reset-code/confirm')
 async def auth_reset_code_confirm(request: Request):
-    """账号 + 验证码 + 新密码：验证码绑定账号，邮箱不唯一也不会混淆。"""
+    """邮箱 + 验证码 + 新密码：邮箱唯一，直接按邮箱定位账号，验证码与账号绑定。"""
     body = await _body(request)
     if not isinstance(body, dict):
         return error_response(t_req(request, 'msg.bad_json'), 400)
-    username = (body.get('username') or '').strip()
+    email = (body.get('email') or '').strip()
     code = (body.get('code') or '').strip()
     password = body.get('password') or ''
-    if not username:
-        return error_response(t_req(request, 'login.need_username'), 400)
+    if not email or '@' not in email:
+        return error_response(t_req(request, 'reset.need_registered_email'), 400)
     if not code:
         return error_response(t_req(request, 'reset.need_code'), 400)
     if len(password) < 6:
         return error_response(t_req(request, 'auth.pw_short'), 400)
 
-    from modules.database.accounts import get_account_by_name, set_account_password
+    from modules.database.accounts import get_account_by_email, set_account_password
     from modules.mail import store
     from modules.mail.settings import get_settings
 
-    acct = await asyncio.to_thread(get_account_by_name, username)
+    acct = await asyncio.to_thread(get_account_by_email, email)
     if not acct:
         return error_response(t_req(request, 'reset.code_invalid'), 400)
     row = await asyncio.to_thread(store.latest_code, acct['id'], _RESET_PURPOSE)
@@ -347,41 +355,6 @@ async def auth_reset_code_confirm(request: Request):
     from modules.auth.auth import invalidate_auth_cache
     invalidate_auth_cache()
     return JSONResponse({'success': True, 'message': t_req(request, 'account.pw_updated')})
-
-
-@router.post('/api/auth/account-list')
-async def auth_account_list(request: Request):
-    """忘记账号：把该邮箱下的账号列表发到该邮箱。响应统一，不暴露邮箱是否存在。"""
-    body = await _body(request)
-    if not isinstance(body, dict):
-        return error_response(t_req(request, 'msg.bad_json'), 400)
-    email = (body.get('email') or '').strip()
-    if not email or '@' not in email:
-        return error_response(t_req(request, 'reset.need_registered_email'), 400)
-    ok_message = JSONResponse({'success': True, 'message': t_req(request, 'reset.account_sent')})
-
-    from modules.mail.settings import feature_enabled, get_settings
-    if not await asyncio.to_thread(feature_enabled, 'MAIL_FEATURE_ACCOUNT_LIST'):
-        return ok_message
-    if not _allow_ip(_client_ip(request), 'account-list', 10, 3600):
-        return ok_message
-
-    from modules.mail import store
-    settings = get_settings()
-    try:
-        cooldown = int(settings.get('MAIL_ACCOUNT_LIST_COOLDOWN_SECONDS') or 600)
-        max_list = int(settings.get('MAIL_ACCOUNT_LIST_MAX') or 50)
-    except (TypeError, ValueError):
-        cooldown, max_list = 600, 50
-    if await asyncio.to_thread(store.recent_for_email, email, 'account_list', cooldown):
-        return ok_message
-
-    from modules.database.accounts import get_accounts_by_email
-    accounts = await asyncio.to_thread(get_accounts_by_email, email, max_list)
-    if accounts:
-        from modules.mail.service import notify_account_list
-        await asyncio.to_thread(notify_account_list, email, accounts)
-    return ok_message
 
 
 @router.post('/api/auth/logout')
