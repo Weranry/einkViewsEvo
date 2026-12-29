@@ -9,6 +9,7 @@ from modules.database.core import _exec, _hash_password, _verify_password
 _ACCOUNT_FIELDS = (
     'a.id, a.uid, a.name, a.group_id, a.description, a.enabled, a.pending_review, '
     'a.created_at, a.must_change_password, a.expires_on, a.fallback_group_id, a.email, '
+    'a.login_by_name, a.login_by_uid, a.login_by_email, '
     'a.session_epoch, '
     'g.name as group_name, g.max_evkeys, g.category as group_category, '
     'g.builtin as group_builtin'
@@ -205,6 +206,22 @@ def update_account(account_id, **kwargs):
     _exec(f'UPDATE accounts SET {clauses} WHERE id = ?', values, commit=True)
 
 
+def set_account_login_methods(account_id, methods):
+    """更新账号自己的登录凭据开关（只允许 name / uid / email 三列）。"""
+    sets = []
+    values = []
+    for key, enabled in (methods or {}).items():
+        col = LOGIN_METHOD_COLUMNS.get(key)
+        if not col:
+            continue
+        sets.append(f'{col} = ?')
+        values.append(1 if enabled else 0)
+    if not sets:
+        return
+    values.append(int(account_id))
+    _exec(f'UPDATE accounts SET {", ".join(sets)} WHERE id = ?', values, commit=True)
+
+
 def set_account_membership(account_id, group_id, expires_on='', fallback_group_id=0):
     """改账号的会员属性：落组 + 到期日 + 到期回落组（注册后自助激活用）。
 
@@ -255,24 +272,39 @@ def _utc_now_str():
     return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
 
 
+LOGIN_METHOD_COLUMNS = {
+    'name': 'login_by_name',
+    'uid': 'login_by_uid',
+    'email': 'login_by_email',
+}
+
+
 def verify_account_login(identifier, password, channel=None):
     """identifier 按登录通道解释：'name' 账号名 / 'uid' 编号 / 'email' 绑定邮箱。
 
-    通道由路由层按输入形态决定（纯数字→uid，含 @ →email，其余→name），开关也在路由层判；
-    这里只做对应列的查询。账号名新规则已排除纯数字与 @，三条通道互不重叠。
+    通道由路由层按输入形态决定（纯数字→uid，含 @ →email，其余→name），全局开关也在
+    路由层判；账号自己的对应开关在这一步过滤。这里只做对应列的查询。账号名新规则已排除
+    纯数字与 @，三条通道互不重叠。
     临时密码过了有效期直接按「密码错误」处理：字符串是 UTC 的 'YYYY-MM-DD HH:MM:SS'，
     与写入时同一种格式，直接字典序比较即可。
     """
     ident = (identifier or '').strip()
     if channel is None:
         channel = 'uid' if is_numeric_identifier(ident) else ('email' if '@' in ident else 'name')
+    user_col = LOGIN_METHOD_COLUMNS[channel]
     if channel == 'uid':
-        where, params = 'a.uid = ? AND a.enabled = 1', (int(ident),)
+        where, params = f'a.uid = ? AND a.enabled = 1 AND a.{user_col} = 1', (int(ident),)
     elif channel == 'email':
-        where, params = "a.email <> '' AND a.email = ? COLLATE NOCASE AND a.enabled = 1", (ident,)
+        where, params = (
+            f"a.email <> '' AND a.email = ? COLLATE NOCASE AND a.enabled = 1 AND a.{user_col} = 1",
+            (ident,),
+        )
     else:
         # 账号名不区分大小写：登录入口与 get_account_by_name 走同一口径
-        where, params = 'a.name = ? COLLATE NOCASE AND a.enabled = 1', (ident,)
+        where, params = (
+            f'a.name = ? COLLATE NOCASE AND a.enabled = 1 AND a.{user_col} = 1',
+            (ident,),
+        )
     acct = _exec(
         f'SELECT {_ACCOUNT_FIELDS}, a.password, a.temp_password_expires '
         f'{_ACCOUNT_FROM} WHERE {where}',

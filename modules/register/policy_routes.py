@@ -1,12 +1,12 @@
-"""内容策略聚合路由：`GET /<用户名>/<策略编号>`（evkey 鉴权）。
+"""内容策略聚合路由：`GET /strategy/<用户名>/<策略编号>`（evkey 鉴权）。
 
 薄转发：按策略当前时段选出一个目标视图，参数以策略里保存的为准（URL 只能覆写
 rotate / invert / cmode / format / fmt 这些保留参数），渲染与缓存复用视图路由同一套管线。
 已配对设备不走这里——设备取图在 `/device/image` 里按渲染项引用策略，靠设备令牌免 key。
 
-路由挂在所有插件与内置路由之后（见 `app_core.create_app` 末尾），因此
-`/<插件>/view/<种类>` 这类既有路径永远不会被这里抢走；只有两段式且前面都没命中的
-路径才会落到这里，再按「账号名 + slug」精确查表，查不到就是 404。
+路由挂在所有插件与内置路由之后（见 `app_core.create_app` 末尾）。`/strategy/` 前缀
+不会与 `/admin`、`/device` 或 `/<插件>/view/<种类>` 冲突；路径里再按「账号名 + slug」
+精确查表，查不到就是 404。
 """
 import asyncio
 
@@ -23,10 +23,8 @@ router = APIRouter()
 async def _resolve_user(request):
     """取本次请求的账号身份；拿不到返回 None。
 
-    常规内容面的 evkey 已由鉴权中间件写好 `request.state.user`。但策略路径是两段式
-    `/<用户名>/<策略编号>`，用户名若恰好与鉴权白名单前缀同名（如内置 `admin` 账号），
-    鉴权中间件会按 `/admin/**` 直接放行、不设身份——这里按同一口径补做一次 evkey
-    校验，否则「admin 自己的策略地址」在开启鉴权的部署上永远打不开。
+    常规内容面的 evkey 已由鉴权中间件写好 `request.state.user`。这里再兜底一次
+    evkey 解析，便于直接带 evkey 访问 `/strategy/...` 时也能拿到账号身份。
     """
     user = getattr(request.state, 'user', None)
     if isinstance(user, dict) and user.get('id'):
@@ -48,7 +46,7 @@ async def _resolve_user(request):
     return account
 
 
-@router.get('/{owner}/{slug}')
+@router.get('/strategy/{owner}/{slug}')
 async def policy_view(owner: str, slug: str, request: Request):
     user = await _resolve_user(request) or {}
     user_id = user.get('id')

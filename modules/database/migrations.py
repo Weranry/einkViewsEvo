@@ -482,7 +482,7 @@ MIGRATIONS = [
                ' ON email_verification_codes(account_id, purpose, id)'),
     _add_column(66, 'devices.invert', 'devices', 'invert',
                 'ALTER TABLE devices ADD COLUMN invert INTEGER NOT NULL DEFAULT 0'),
-    # 内容策略（时段聚合路由 /<用户名>/<策略编号>）。新库建表语句已带此表，这里只补老库。
+    # 内容策略（时段聚合路由 /strategy/<用户名>/<策略编号>）。新库建表语句已带此表，这里只补老库。
     _add_table(67, 'policies 建表', 'policies', '''CREATE TABLE IF NOT EXISTS policies (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         account_id INTEGER NOT NULL,
@@ -514,6 +514,13 @@ MIGRATIONS = [
                'CREATE INDEX IF NOT EXISTS idx_devices_token ON devices(token_hash)'),
     # 邮箱唯一：邮箱登录与只填邮箱找回密码的前提。存量重复按「保留最早、其余置空」清理后建索引。
     _account_email_unique_migration(72),
+    # 用户自己的登录凭据开关：全局通道打开的前提下，每个账号可以单独关掉某一种登录方式。
+    _add_column(73, 'accounts.login_by_name', 'accounts', 'login_by_name',
+                'ALTER TABLE accounts ADD COLUMN login_by_name INTEGER NOT NULL DEFAULT 1'),
+    _add_column(74, 'accounts.login_by_uid', 'accounts', 'login_by_uid',
+                'ALTER TABLE accounts ADD COLUMN login_by_uid INTEGER NOT NULL DEFAULT 1'),
+    _add_column(75, 'accounts.login_by_email', 'accounts', 'login_by_email',
+                'ALTER TABLE accounts ADD COLUMN login_by_email INTEGER NOT NULL DEFAULT 1'),
 ]
 
 LATEST_VERSION = max(item[0] for item in MIGRATIONS)

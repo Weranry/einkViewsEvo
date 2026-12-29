@@ -13,6 +13,7 @@ from modules.docs import state as docs_state
 router = APIRouter(tags=['docs'])
 
 _PLUGIN_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]*$')
+_CHAPTER_RE = re.compile(r'^[a-z0-9][a-z0-9-]*$')
 
 
 def ensure_for_app(app, force=False):
@@ -38,13 +39,25 @@ async def docs_index(request: Request):
     return _file_response(os.path.join(builder.LOCAL_OUT_DIR, 'index.html'))
 
 
-@router.get('/docs/cli')
-async def docs_cli(request: Request):
+@router.get('/docs/framework')
+async def docs_framework_legacy():
+    return RedirectResponse('/docs', status_code=301)
+
+
+@router.get('/docs/framework/{slug}')
+async def docs_framework_chapter(slug: str, request: Request):
+    if not _CHAPTER_RE.match(slug):
+        return PlainTextResponse('Not Found', status_code=404)
     ensure_for_app(request.app)
-    path = os.path.join(builder.LOCAL_OUT_DIR, 'cli.html')
+    path = os.path.join(builder.LOCAL_OUT_DIR, 'framework', slug + '.html')
     if not os.path.isfile(path):
         return PlainTextResponse('Not Found', status_code=404)
     return _file_response(path)
+
+
+@router.get('/docs/cli')
+async def docs_cli_legacy():
+    return RedirectResponse('/docs/framework/cli', status_code=301)
 
 
 @router.get('/docs/plugins/{name}')

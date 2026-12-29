@@ -268,6 +268,9 @@ def init_db():
             description TEXT DEFAULT '',
             enabled INTEGER DEFAULT 1,
             pending_review INTEGER NOT NULL DEFAULT 0,
+            login_by_name INTEGER NOT NULL DEFAULT 1,
+            login_by_uid INTEGER NOT NULL DEFAULT 1,
+            login_by_email INTEGER NOT NULL DEFAULT 1,
             created_at TEXT DEFAULT (datetime('now')),
             FOREIGN KEY (group_id) REFERENCES user_groups(id) ON DELETE CASCADE
         );
@@ -444,7 +447,7 @@ def init_db():
             FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE
         );
         CREATE INDEX IF NOT EXISTS idx_devtask_device ON device_tasks(device_id, sort_order);
-        -- 内容策略（时段聚合路由）：/用户名/策略编号 只是一串「规则 + 默认参数」，不存成品。
+        -- 内容策略（时段聚合路由）：/strategy/用户名/策略编号 只是一串「规则 + 默认参数」，不存成品。
         -- 按账号内 slug 定位（比较走 NOCASE，服务层再做一次大小写查重）；rules_json 是规则
         -- 数组（指定日期 / 周几 / 每天 + 起止时间 + 目标视图），fallback_json 为空即无兜底。
         CREATE TABLE IF NOT EXISTS policies (

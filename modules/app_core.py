@@ -48,7 +48,7 @@ _BODY_LIMIT_SKIP_PATHS = ('/admin/api/backup/restore', '/admin/api/plugins/insta
 
 # 框架版本：/healthz 的返回值、FastAPI app.version 与插件清单的 min_framework_version
 # 判定共用这一份来源，避免三处各写一个字面量。
-FRAMEWORK_VERSION = '1.0.80'
+FRAMEWORK_VERSION = '1.0.81'
 
 # 未完成初始化时插件路由的拒绝文案（与首页提示同一件事，见 setup_gate_middleware）
 _SETUP_MESSAGE = '系统尚未完成初始化：请先在 /login 用初始账号 admin / admin123 登录并立即修改密码'
@@ -408,9 +408,8 @@ def create_app(mode='vercel'):
 
             try:
                 parts = path.strip('/').split('/')
-                # 内容策略路由（/<用户名>/<策略编号>）的首段是用户名不是插件名：路由里把
-                # request.state.log_plugin 写成 'policy'，这里优先认它，否则首段查不到插件
-                # 就被当成噪音提前丢掉，策略请求在日志与用量里都看不见
+                # 内容策略路由（/strategy/<用户名>/<策略编号>）的日志插件名由路由层写成 'policy'：
+                # 这里优先认它，否则 /strategy 首段查不到插件就会在日志与用量里消失
                 plugin_name = (getattr(request.state, 'log_plugin', '')
                                or (parts[0] if parts else None))
                 is_device = path == '/device' or path.startswith('/device/')
@@ -628,9 +627,9 @@ def create_app(mode='vercel'):
     register_error_handlers(app)
     app.include_router(random_router)
     app.include_router(template_router)
-    # 内容策略聚合路由（/<用户名>/<策略编号>）：依赖 DB，只在有状态版（本地 dev / prod）挂载；
+    # 内容策略聚合路由（/strategy/<用户名>/<策略编号>）：依赖 DB，只在有状态版（本地 dev / prod）挂载；
     # 必须放在最后 —— 前面已注册的 /admin、/device、插件视图等路径优先匹配，
-    # 只有两段式且前面都没命中的 GET 才会落到这里按策略表精确解析。
+    # 未命中时才会落到这里按「账号名 + 策略编号」精确解析。
     from modules.database.core import is_db_available
     if is_db_available():
         from modules.register.policy_routes import router as policy_router

@@ -26,6 +26,23 @@ _CODE_ERRORS = {
     'invalid': 'account.code_invalid',
 }
 
+_LOGIN_METHOD_SPECS = (
+    ('name', 'LOGIN_BY_NAME', 'login_by_name'),
+    ('uid', 'LOGIN_BY_UID', 'login_by_uid'),
+    ('email', 'LOGIN_BY_EMAIL', 'login_by_email'),
+)
+
+
+def _login_methods_for(user):
+    """管理员总开关过滤后的个人登录方式列表：关闭的全局通道直接隐藏。"""
+    import config
+    out = []
+    for key, flag, col in _LOGIN_METHOD_SPECS:
+        if not getattr(config, flag, True):
+            continue
+        out.append({'key': key, 'enabled': bool(user.get(col, 1))})
+    return out
+
 # ---- Auth ----
 
 @router.post('/api/auth/login')
@@ -420,6 +437,7 @@ async def admin_me(request: Request):
     device_count = device_store.count_devices_for_account(user['id'])
     # 会员信息（激活码开通）：到期日 + 到期后转入的用户组名，个人控制台要展示
     membership = {
+        'group_name': user.get('group_name') or '',
         'expires_on': user.get('expires_on') or '',
         'fallback_group_id': int(user.get('fallback_group_id') or 0),
         'fallback_group_name': '',
@@ -428,6 +446,7 @@ async def admin_me(request: Request):
         from modules.database.groups import get_group, get_group_permissions, is_admin_category
         g = get_group(user['group_id'])
         if g:
+            membership['group_name'] = g['name']
             # 管理组的两项限额在服务端被折算成「不限」（evkey 走 group_max_evkeys、
             # 并发走 app_core 的信号量），这里必须报同一份口径：库里存的值对它已不生效，
             # 照原值显示会让管理员以为自己被卡住了。evkey 用 -1、并发用 0 表示不限
@@ -470,10 +489,61 @@ async def admin_me(request: Request):
         'group': group,
         'device_count': device_count,
         'membership': membership,
+        'login_methods': _login_methods_for(user),
         'permissions': {'plugins': plugins, 'routes': routes},
     })
 
 # ---- User self-service ----
+
+@router.get('/api/my/login-methods')
+async def my_login_methods(request: Request):
+    """当前账号可用的登录凭据及自己的开关（管理员关闭的通道不返回）。"""
+    user = getattr(request.state, 'user', None)
+    if not user:
+        return error_response(t_req(request, 'msg.need_login'), 401)
+    return JSONResponse({'success': True, 'methods': _login_methods_for(user)})
+
+
+@router.put('/api/my/login-methods')
+async def my_update_login_methods(request: Request):
+    """单独开关自己的登录凭据；不能开启管理员已关闭的通道，且至少保留一种。"""
+    user = getattr(request.state, 'user', None)
+    if not user:
+        return error_response(t_req(request, 'msg.need_login'), 401)
+    body = await _body(request)
+    if body is None:
+        return error_response(t_req(request, 'msg.bad_json'), 400)
+
+    current = {m['key']: m['enabled'] for m in _login_methods_for(user)}
+    updates = {}
+    for key, value in body.items():
+        if key not in ('name', 'uid', 'email'):
+            return error_response(t_req(request, 'msg.bad_json'), 400)
+        if key not in current:
+            return error_response(t_req(request, 'account.login_method_unavailable'), 400)
+        if not isinstance(value, bool):
+            return error_response(t_req(request, 'msg.bad_json'), 400)
+        updates[key] = value
+    if not updates:
+        return error_response(t_req(request, 'msg.bad_json'), 400)
+
+    merged = dict(current)
+    merged.update(updates)
+    if not any(merged.values()):
+        return error_response(t_req(request, 'account.login_method_keep_one'), 400)
+
+    from modules.database.accounts import set_account_login_methods, get_account_by_id
+    # 数据库里保留管理员关闭通道的用户原偏好：全局重新打开时按原设置恢复
+    await asyncio.to_thread(set_account_login_methods, user['id'], updates)
+    from modules.auth.auth import invalidate_auth_cache
+    invalidate_auth_cache()
+    fresh = await asyncio.to_thread(get_account_by_id, user['id']) or user
+    return JSONResponse({
+        'success': True,
+        'methods': _login_methods_for(fresh),
+        'message': t_req(request, 'account.login_methods_saved'),
+    })
+
 
 @router.post('/api/my/activation')
 async def my_redeem_activation(request: Request):

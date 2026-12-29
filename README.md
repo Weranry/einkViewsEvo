@@ -18,7 +18,7 @@ git clone https://github.com/Weranry/einkViewsEvo.git
 cd einkViewsEvo
 ```
 
-**从该地址克隆出来的目录 `origin` 即指向本仓库**，这也是面板内「自更新」（设置页「关于」的检查更新 / 更新并重启，见 [`.trae/wiki/部署.md`](.trae/wiki/部署.md)）能工作的前提：它要求工作目录是一个 git 检出，并从远端拉取框架更新。zip / Docker 分发版没有 `.git`，自更新不可用。
+**从该地址克隆出来的目录 `origin` 即指向本仓库**，这也是面板内「自更新」（设置页「关于」的检查更新 / 更新并重启，见 [部署指南](.trae/wiki/部署.md)）能工作的前提：它要求工作目录是一个 git 检出，并从远端拉取框架更新。zip / Docker 分发版没有 `.git`，自更新不可用。
 
 ## 运行方式（双入口）
 
@@ -91,7 +91,7 @@ Vercel 侧只需配置前两个（`EVKEY` 必填，`AUTH_ENABLE` 可选）：`PO
 
 ## 命令行（`cli.py`）
 
-进程外的管理入口，不用起服务、不用开面板就能看状态、查更新、重启、备份。服务首次启动会自动把 inkviews 装进 PATH，之后任意目录直接敲：`einkviews status`、`doctor`、`update check|apply`、`svc restart`、`cfg get|set`、`db backup|vacuum`、`acct`、`code`，`einkviews --help` 看全部。服务内控制台的 `>>>` 与它共用同一份实现。完整用法见 [CLI.md](CLI.md)（文档站里是 `/docs/cli` 单独一页）。
+进程外的管理入口，不用起服务、不用开面板就能看状态、查更新、重启、备份。服务首次启动会自动把 inkviews 装进 PATH，之后任意目录直接敲：`einkviews status`、`doctor`、`update check|apply`、`svc restart`、`cfg get|set`、`db backup|vacuum`、`acct`、`code`，`einkviews --help` 看全部。服务内控制台的 `>>>` 与它共用同一份实现。完整用法见[命令行手册](/docs/framework/cli)。
 
 ## MCP 接口（给 AI Agent 用）
 
@@ -249,9 +249,9 @@ python -B -m unittest discover -s .trae/tests
 - **界面语言**（设置 → 管理面板 → 界面语言）：`auto`（默认，跟随浏览器语言）/ `zh-CN` / `en` 三档，改完即生效、无需重启。已全量迁移：面板与用户控制台的全部文案（导航与分页名、按钮、提示与空态、分页条、配置项名称与说明、状态圆点图例）、登录 / 注册 / 找回密码 / 首次改密页，以及接口返回的提示信息都随之切换；界面里不再有硬编码中文，新增文案一律加进 `modules/i18n/` 的两份词条表。
 - **接口清单**（面板「测试」页，`GET /admin/api/api-docs`）：列出全部路由（含插件视图/JSON 路由）、方法与是否需要 evkey；站内文档站位于 `/docs`（项目文档与当前运行插件的 README 静态聚合，Vercel 侧在构建期生成静态页）。
 - **多实例横向扩展**：配置 `REDIS_URL` 后，限流计数、登录防撞库、单例租约与内存态失效广播改走 Redis（`modules/shared/`），可跑多个实例；Redis 不可用会自动回落进程内存并置降级标志（`/metrics` 与面板可见），服务照常出图。**内存态不跨实例**（并发信号量、字体缓存、预渲染内存成品缓存各算各的），且多实例时 SQLite 库文件必须在同一台机器上（禁止网络文件系统）。
-- **部署交付件**：仓库 `deploy/` 目录提供 `Dockerfile`、`docker-compose.yml`、`einkviews.service`（systemd）、`nginx.conf` 与 `Caddyfile`，直接拿去部署即可，详见 [`.trae/wiki/部署.md`](.trae/wiki/部署.md)。
+- **部署交付件**：仓库 `deploy/` 目录提供 `Dockerfile`、`docker-compose.yml`、`einkviews.service`（systemd）、`nginx.conf` 与 `Caddyfile`，直接拿去部署即可，详见 [部署指南](.trae/wiki/部署.md)。
 - 可直接部署到 Vercel
-- **内容策略（聚合路由）**：个人中心「内容策略」tab 配置「时段规则 + 公共参数」，对外只给一条 `/{用户名}/{策略slug}`（薄转发，不存图）；URL 可直接带 `?evkey=` GET，也可在设备「刷新 → 渲染项类型：策略」里按尺寸筛选后挂给设备（独占渲染项、sleep 截断到切换点）。详见上文「内容策略（聚合路由）」。
+- **内容策略（聚合路由）**：个人中心「内容策略」tab 配置「时段规则 + 公共参数」，对外只给一条 `/strategy/{用户名}/{策略slug}`（薄转发，不存图）；URL 可直接带 `?evkey=` GET，也可在设备「刷新 → 渲染项类型：策略」里按尺寸筛选后挂给设备（独占渲染项、sleep 截断到切换点）。详见上文「内容策略（聚合路由）」。
 - **无设备体验**：个人中心「无设备体验」tab 在浏览器里模拟一台电子纸设备（自定义尺寸 / 调色板 / 渲染项 / 策略），复用设备设置弹窗，刷新走 `POST /admin/api/my/virtual/render` 取设备同款 array 位流并计入额度（屏幕渲染与全刷波形整段原样移植自 einkViews Lab）；不写数据库、不占设备名额。详见上文「无设备体验」。
 - **设备屏幕缩略图**：设备每次取图顺手生成最长边 320 的 WebP 缩略图存磁盘，设备卡片直接显示最近画面（ETag / 304、可懒生成），数据库只存版本号。详见上文「设备屏幕缩略图」。
 - 配套的 `einkViews Lab`（本地可视化页面编辑器）已冻结为**纯本地工具**：用于在浏览器里拼页面、导出 JSON 交给 AI 生成真实插件，不再随主仓库演进；主仓库新增的能力（策略模式等）不需要它配合

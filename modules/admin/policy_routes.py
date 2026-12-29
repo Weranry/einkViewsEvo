@@ -1,13 +1,14 @@
 """账号面「内容策略」接口：CRUD / 按尺寸筛选项 / 时刻预览。
 
 与设备接口同一口径：走登录态（`request.state.user`），只能看到与修改自己账号下的策略；
-策略路由 `/<用户名>/<策略编号>` 只认策略属主本人，这里不做任何跨账号的开关。
+策略路由 `/strategy/<用户名>/<策略编号>` 只认策略属主本人，这里不做任何跨账号的开关。
 """
 import asyncio
 import datetime
+import json
 
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from modules.admin.common import _body, _int_field, _parse_id
 from modules.errors.errors import ParamError
@@ -31,7 +32,7 @@ def _not_found(request):
 
 async def _owner_name(user):
     """策略 URL 用的用户名：取账号表里的 name（dev 模式注入的 user.name 是 'dev'，
-    与账号表里真实名字可能不同，而路由 /<用户名>/<策略编号> 是按账号表 name 匹配的）"""
+    与账号表里真实名字可能不同，而路由 /strategy/<用户名>/<策略编号> 是按账号表 name 匹配的）"""
     from modules.database.accounts import get_account_by_id
     try:
         account = await asyncio.to_thread(get_account_by_id, user.get('id'))
@@ -184,6 +185,86 @@ async def delete_my_policy(policy_id: str, request: Request):
         return error_response(t_req(request, 'policy.err_in_use', n=refs), 400)
     await asyncio.to_thread(store.delete_policy, policy['id'])
     return JSONResponse({'success': True})
+
+
+def _export_item(policy):
+    """策略行 → 可携带的导出条目：只保留可迁移字段，不带内部 ID / 账号 / URL。"""
+    return {
+        'slug': policy.get('slug') or '',
+        'name': policy.get('name') or '',
+        'width': int(policy.get('width') or 0),
+        'height': int(policy.get('height') or 0),
+        'timezone': policy.get('timezone') or '',
+        'defaults': policy.get('defaults') if isinstance(policy.get('defaults'), dict) else {},
+        'rules': policy.get('rules') if isinstance(policy.get('rules'), list) else [],
+        'fallback': policy.get('fallback') if isinstance(policy.get('fallback'), dict) else None,
+        'enabled': bool(policy.get('enabled')),
+    }
+
+
+def _parse_export_ids(raw):
+    """导出 ID 列表归一化：空表示全部；每项必须是正整数，重复项按首次出现去重。"""
+    if raw is None or raw == []:
+        return []
+    if not isinstance(raw, list):
+        raise ValueError('ids')
+    out, seen = [], set()
+    for item in raw:
+        if isinstance(item, bool) or not isinstance(item, (int, str)):
+            raise ValueError('ids')
+        try:
+            pid = int(item)
+        except (TypeError, ValueError):
+            raise ValueError('ids')
+        if pid <= 0:
+            raise ValueError('ids')
+        if pid not in seen:
+            seen.add(pid)
+            out.append(pid)
+    return out
+
+
+@router.post('/api/my/policies/export')
+async def export_my_policies(request: Request):
+    """批量导出当前账号自己的策略：不传 ids 或传空列表导出全部。
+
+    只走登录账号归属；请求里混入他人策略 ID 时整包 404，不泄露该策略是否存在。
+    导出内容是纯 JSON 附件，不含账号、内部 ID、URL 或 evkey 等字段。
+    """
+    user, err = await _ctx(request)
+    if err:
+        return err
+    body = await _body(request)
+    if not isinstance(body, dict):
+        return error_response(t_req(request, 'msg.bad_json'), 400)
+    try:
+        ids = _parse_export_ids(body.get('ids'))
+    except ValueError:
+        return error_response(t_req(request, 'msg.bad_json'), 400)
+
+    policies = await asyncio.to_thread(store.list_policies, user['id'])
+    if ids:
+        by_id = {int(p.get('id')): p for p in policies}
+        if any(pid not in by_id for pid in ids):
+            return _not_found(request)
+        selected = [by_id[pid] for pid in ids]
+    else:
+        selected = policies
+
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d-%H%M%S')
+    payload = {
+        'format': 'einkviews.policies',
+        'version': 1,
+        'exported_at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+        'items': [_export_item(p) for p in selected],
+    }
+    content = json.dumps(payload, ensure_ascii=False, indent=2)
+    filename = f'einkviews-policies-{stamp}.json'
+    return Response(
+        content=content,
+        media_type='application/json; charset=utf-8',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get('/api/my/policy-options')

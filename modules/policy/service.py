@@ -1,6 +1,6 @@
 """内容策略的服务层：校验归一化、视图选项、参数合成、目标解析与访问复核。
 
-策略路由（`/<用户名>/<策略编号>`）、个人中心管理接口与设备取图三处共用这一份，
+策略路由（`/strategy/<用户名>/<策略编号>`）、个人中心管理接口与设备取图三处共用这一份，
 保证「保存时校验的」「网页端 URL 渲染的」「设备上刷新的」是同一套规则。
 """
 import asyncio
@@ -277,7 +277,7 @@ def policy_summary(policy, owner_name=''):
         'rules': policy.get('rules') or [],
         'fallback': policy.get('fallback'),
         'enabled': bool(policy.get('enabled')),
-        'url': f'/{owner_name}/{policy.get("slug") or ""}' if owner_name else '',
+        'url': f'/strategy/{owner_name}/{policy.get("slug") or ""}' if owner_name else '',
         'created_at': policy.get('created_at') or '',
         'updated_at': policy.get('updated_at') or '',
     }

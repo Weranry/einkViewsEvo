@@ -81,7 +81,7 @@ def get_policy(policy_id):
 
 
 def get_policy_by_slug(account_id, slug):
-    """账号内按 slug 查（不区分大小写，与路由 /<用户名>/<策略编号> 的解析口径一致）"""
+    """账号内按 slug 查（不区分大小写，与路由 /strategy/<用户名>/<策略编号> 的解析口径一致）"""
     slug = str(slug or '').strip()
     if not slug:
         return None
