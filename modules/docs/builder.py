@@ -13,7 +13,8 @@
 页面结构：左侧文件树栏（框架文档章节 / 插件文档），中间正文，右侧悬浮目录（sticky TOC）。
 首页 `/docs` 放框架文档章节卡片与插件索引；框架文档按 README 的 `##` 章节拆成
 `/docs/framework/<slug>`，CLI 手册作为「命令行手册」一章并入同一目录；点插件卡片或文件树
-进入 `/docs/plugins/<name>`。窄屏时文件树变为抽屉，右侧目录隐藏。
+进入 `/docs/plugins/<name>`。窄屏时隐藏文件树与右侧目录，由首页索引承担导航，顶栏保留
+「首页」与「登录 / 注册」入口。
 """
 import argparse
 import hashlib

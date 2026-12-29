@@ -376,6 +376,7 @@ body.modal-open{overflow:hidden}
 }
 
 :root{
+  --tree-w:252px;
   --d-line:#E5E5E5;--d-line-2:#DCDCDC;--d-line-3:#CFCFCF;
   --d-fill:#F7F7F7;--d-fill-2:#F2F2F2;--d-fill-3:#EBEBEB;
   --d-surface:#FFFFFF;--d-focus:#0070F3;--d-ring:rgba(0,112,243,.14);
@@ -402,7 +403,8 @@ button{font:inherit;color:inherit}
 .app{display:flex;height:100vh;height:100dvh;overflow:hidden;background:var(--bg)}
 
 /* ---------- 左侧文件树栏 ---------- */
-.tree{width:252px;flex:none;display:flex;flex-direction:column;min-height:0;background:var(--d-surface);border-right:1px solid var(--d-line)}
+.tree{position:relative;width:var(--tree-w,252px);flex:none;display:flex;flex-direction:column;min-height:0;background:var(--d-surface);border-right:1px solid var(--d-line)}
+.docs-tree-collapsed .tree{display:none}
 .tree-head{height:56px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px 0 24px;border-bottom:1px solid var(--d-line)}
 .tree-brand{display:flex;align-items:center;gap:8px;min-width:0;flex:1;min-height:32px;color:var(--fg);text-decoration:none;border-radius:6px}
 .tree-brand:hover{opacity:.75}
@@ -410,10 +412,16 @@ button{font:inherit;color:inherit}
 .tree-brand .logo-mark{width:26px;height:26px;flex:none}
 .tree-brand span{font-size:15px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tree-ver{flex:none;font-family:var(--mono);font-size:10px;line-height:1;color:var(--fg3);padding:4px 6px;border:1px solid var(--d-line);border-radius:4px}
-.tree-close{display:none;align-items:center;justify-content:center;width:44px;height:44px;flex:none;padding:0;border:0;border-radius:6px;background:transparent;color:var(--fg2);cursor:pointer}
-.tree-close:hover{background:var(--d-fill);color:var(--fg)}
-.tree-close:focus-visible{outline:2px solid var(--d-focus);outline-offset:1px}
-.tree-close svg{width:18px;height:18px;display:block}
+.tree-collapse,.tree-expand{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;flex:none;padding:0;border:1px solid var(--d-line);border-radius:6px;background:var(--d-surface);color:var(--fg2);cursor:pointer;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+.tree-collapse:hover,.tree-expand:hover{background:var(--d-fill);border-color:var(--d-line-2);color:var(--fg)}
+.tree-collapse:focus-visible,.tree-expand:focus-visible{outline:2px solid var(--d-focus);outline-offset:1px}
+.tree-collapse svg,.tree-expand svg{width:16px;height:16px;display:block}
+.tree-expand{display:none}
+.docs-tree-collapsed .tree-expand{display:inline-flex}
+.tree-resizer{position:absolute;top:0;right:-4px;bottom:0;width:8px;z-index:12;cursor:col-resize;touch-action:none;outline:none}
+.tree-resizer::after{content:"";position:absolute;top:0;bottom:0;left:3px;width:2px;background:transparent;transition:background-color .15s ease}
+.tree-resizer:hover::after,.tree-resizer:focus-visible::after,.is-resizing .tree-resizer::after{background:var(--d-focus)}
+html.is-resizing,html.is-resizing *{cursor:col-resize !important;user-select:none !important}
 .tree-scroll{flex:1;min-height:0;overflow-y:auto;padding:8px}
 .tree-group+.tree-group{margin-top:6px;padding-top:6px;border-top:1px solid var(--d-fill-2)}
 .tree-folder{width:100%;height:32px;display:flex;align-items:center;gap:8px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--fg2);font-size:13px;font-weight:500;text-align:left;cursor:pointer;transition:background-color .15s ease,color .15s ease}
@@ -430,18 +438,10 @@ button{font:inherit;color:inherit}
 .tree-file.on{background:var(--d-fill-2);color:var(--fg);font-weight:500}
 .tf-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tree-empty{padding:4px 8px 4px 26px;font-size:12px;color:var(--fg3)}
-.tree-foot{display:none;flex:none;flex-direction:column;gap:4px;padding:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--d-line)}
-.tree-foot a{display:flex;align-items:center;gap:8px;height:44px;padding:0 10px;border-radius:6px;color:var(--fg2);font-size:14px;text-decoration:none}
-.tree-foot a:hover{background:var(--d-fill);color:var(--fg)}
-.tree-foot a:focus-visible{outline:2px solid var(--d-focus);outline-offset:-2px}
 
 /* ---------- 右侧主区域 ---------- */
 .shell{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 .topbar{flex:none;height:56px;display:flex;align-items:center;gap:8px;padding:0 24px;border-bottom:1px solid var(--d-line);background:var(--d-surface)}
-.menu-btn{display:none;align-items:center;justify-content:center;width:44px;height:44px;flex:none;padding:0;border:1px solid var(--d-line);border-radius:6px;background:var(--d-surface);color:var(--fg2);cursor:pointer;transition:background-color .15s ease,border-color .15s ease}
-.menu-btn:hover{background:var(--d-fill);border-color:var(--d-line-2);color:var(--fg)}
-.menu-btn:focus-visible{outline:2px solid var(--d-focus);outline-offset:1px}
-.menu-btn svg{width:18px;height:18px;display:block}
 .crumbs{display:flex;align-items:center;gap:8px;min-width:0;flex:1;font-size:13px;color:var(--fg3);white-space:nowrap;overflow:hidden}
 .crumbs a{color:var(--fg3);text-decoration:none;transition:color .15s ease}
 .crumbs a:hover{color:var(--fg)}
@@ -535,36 +535,28 @@ button{font:inherit;color:inherit}
 .secbar{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding-bottom:12px;border-bottom:1px solid var(--d-line)}
 .secbar-t{font-size:16px;font-weight:600;letter-spacing:-.015em;color:var(--fg)}
 .secbar-c{font-size:12px;color:var(--fg3)}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px;align-items:start}
-.xcard{display:flex;flex-direction:column;min-width:0;padding:16px;border:1px solid var(--d-line);border-radius:8px;background:var(--d-surface);text-decoration:none;color:inherit;outline:none;transition:background-color .15s ease,border-color .15s ease}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px;align-items:stretch;grid-auto-rows:1fr}
+.xcard{display:flex;flex-direction:column;min-width:0;height:100%;padding:16px;border:1px solid var(--d-line);border-radius:8px;background:var(--d-surface);text-decoration:none;color:inherit;outline:none;transition:background-color .15s ease,border-color .15s ease}
 .xcard:hover{background:var(--d-fill);border-color:var(--d-line-2)}
 .xcard:focus-visible{outline:2px solid var(--d-focus);outline-offset:2px}
 .xname{flex-shrink:0;font-size:16px;font-weight:600;letter-spacing:-.015em;line-height:24px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}
-.xdesc{flex-shrink:0;margin-top:4px;font-size:13px;line-height:1.6;color:var(--fg2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.xdesc{flex:1 1 auto;margin-top:4px;font-size:13px;line-height:1.6;color:var(--fg2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
 .xtags{flex-shrink:0;display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .xmore{flex-shrink:0;margin-top:12px;padding-top:12px;border-top:1px solid var(--d-fill-3);font-size:12px;font-weight:500;color:var(--fg2)}
 .xcard:hover .xmore{color:var(--fg)}
 .empty{padding:28px 0;font-size:14px;color:var(--fg3)}
 
-.nav-backdrop{display:none}
-
-/* ---------- 移动端：文件树变抽屉，右侧目录隐藏 ---------- */
+/* ---------- 移动端：隐藏文件树，由首页索引承担导航，顶栏保留首页与登录入口 ---------- */
 @media (max-width:1023.98px){
-  html.nav-open{overflow:hidden}
-  .tree{position:fixed;top:0;bottom:0;left:0;z-index:80;width:min(84vw,320px);max-width:320px;transform:translateX(-100%);visibility:hidden;overflow:hidden;box-shadow:var(--d-shadow-3);transition:transform .22s cubic-bezier(.2,.8,.2,1),visibility 0s linear .22s}
-  .tree.open{transform:none;visibility:visible;transition:transform .22s cubic-bezier(.2,.8,.2,1),visibility 0s}
-  .tree-head{padding-top:env(safe-area-inset-top);height:calc(56px + env(safe-area-inset-top))}
-  .tree-close{display:inline-flex}
-  .tree-foot{display:flex}
-  .nav-backdrop{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.36)}
-  .nav-backdrop.open{display:block}
-  .menu-btn{display:inline-flex}
+  .tree{display:none}
+  .tree-expand,.docs-tree-collapsed .tree-expand{display:none !important}
   .topbar{padding:0 12px}
-  .top-actions{display:none}
+  .crumbs a{display:inline-flex;align-items:center;min-height:44px}
+  .top-actions .hd-lnk,.top-actions .lnk{height:44px}
   .content{display:block;max-width:920px;padding:28px 24px 56px}
   .main{max-width:none}
   .toc{display:none}
-  .grid{grid-template-columns:1fr}
+  .grid{grid-template-columns:1fr;grid-auto-rows:auto}
 }
 @media (min-width:560px) and (max-width:1023.98px){
   .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -602,29 +594,35 @@ button{font:inherit;color:inherit}
 }
 </style>
 <script>(function(){try{var t=localStorage.getItem('ink_theme');if(t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches))document.documentElement.className+=' dark'}catch(e){}})();</script>
+<script>
+(function(){
+  var root=document.documentElement;
+  try{
+    var w=parseInt(localStorage.getItem('einkdocs.treeWidth')||'',10);
+    if(isFinite(w)&&w>=200&&w<=420) root.style.setProperty('--tree-w',w+'px');
+    if(localStorage.getItem('einkdocs.treeCollapsed')==='1') root.classList.add('docs-tree-collapsed');
+  }catch(e){}
+})();
+</script>
 </head>
 <body>
 <div class="app">
   <aside class="tree" id="doc-tree" aria-label="文档文件树">
     <div class="tree-head">
       <a class="tree-brand" href="/"><svg class="logo-mark" viewBox="7 -3 128 161.6217803955078" width="20" height="20" aria-hidden="true" focusable="false"><path fill="#8A6DB1" d="M61 86.1962L26.5 106.115C22.5 108.424 17.5 105.537 17.5 100.919L17.5 61.0814C17.5 56.4626 22.5 53.5759 26.5 55.8853L61 75.8038C65 78.1133 65 83.8867 61 86.1962Z"/><path fill="#8A6DB1" d="M119 53.1962L84.5 73.1147C80.5 75.4241 75.5 72.5374 75.5 67.9186L75.5 28.0814C75.5 23.4626 80.5 20.5759 84.5 22.8853L119 42.8038C123 45.1132 123 50.8868 119 53.1962Z"/><path fill="#6E5494" d="M72.3109 27.8923L72.3109 67.7295C72.3109 72.3483 67.3109 75.235 63.3109 72.9256L28.8109 53.007C24.8109 50.6976 24.8109 44.9241 28.8109 42.6147L63.3109 22.6962C67.3109 20.3867 72.3109 23.2735 72.3109 27.8923Z"/><path fill="#6E5494" d="M72.3109 93.8923L72.3109 133.729C72.3109 138.348 67.3109 141.235 63.3109 138.926L28.8109 119.007C24.8109 116.698 24.8109 110.924 28.8109 108.615L63.3109 88.6962C67.3109 86.3867 72.3109 89.2735 72.3109 93.8923Z"/><circle cx="101" cy="96" r="12" fill="#5A4378"/></svg><span>eInkViews</span></a>
-      <span class="tree-ver">v1.0.80</span>
-      <button type="button" class="tree-close" aria-label="关闭文件树">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      <span class="tree-ver">v1.0.83</span>
+      <button type="button" class="tree-collapse" id="tree-collapse" aria-label="收起侧栏" aria-controls="doc-tree" title="收起侧栏">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 9l-3 3 3 3"/></svg>
       </button>
     </div>
     <nav class="tree-scroll" aria-label="文档文件列表"><div class="tree-group"><button type="button" class="tree-folder" data-tree-toggle="project" aria-expanded="true"><svg class="tf-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg><span class="tf-name">框架文档</span><span class="tf-count">13</span></button><div class="tree-kids" data-tree-kids="project"><a class="tree-file" href="/docs/framework/overview"><span class="tf-title">项目定位</span></a><a class="tree-file" href="/docs/framework/get-code"><span class="tf-title">获取代码</span></a><a class="tree-file" href="/docs/framework/running"><span class="tf-title">运行方式（双入口）</span></a><a class="tree-file" href="/docs/framework/auth"><span class="tf-title">鉴权说明</span></a><a class="tree-file" href="/docs/framework/cli-entry"><span class="tf-title">命令行（cli.py）</span></a><a class="tree-file" href="/docs/framework/cli"><span class="tf-title">命令行手册</span></a><a class="tree-file" href="/docs/framework/mcp"><span class="tf-title">MCP 接口（给 AI Agent 用）</span></a><a class="tree-file" href="/docs/framework/structure"><span class="tf-title">代码结构（关键模块）</span></a><a class="tree-file" href="/docs/framework/policy"><span class="tf-title">内容策略（聚合路由）</span></a><a class="tree-file" href="/docs/framework/virtual-device"><span class="tf-title">无设备体验（个人中心的虚拟设备）</span></a><a class="tree-file" href="/docs/framework/thumbnails"><span class="tf-title">设备屏幕缩略图</span></a><a class="tree-file" href="/docs/framework/test"><span class="tf-title">测试</span></a><a class="tree-file" href="/docs/framework/features"><span class="tf-title">核心特性</span></a></div></div><div class="tree-group"><button type="button" class="tree-folder" data-tree-toggle="plugins" aria-expanded="true"><svg class="tf-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg><span class="tf-name">插件文档</span><span class="tf-count">14</span></button><div class="tree-kids" data-tree-kids="plugins"><a class="tree-file" href="/docs/plugins/color_test"><span class="tf-title">color_test</span></a><a class="tree-file" href="/docs/plugins/color_test_4c"><span class="tf-title">color_test_4c</span></a><a class="tree-file" href="/docs/plugins/formula1"><span class="tf-title">formula1</span></a><a class="tree-file" href="/docs/plugins/github"><span class="tf-title">github</span></a><a class="tree-file" href="/docs/plugins/lunar"><span class="tf-title">lunar</span></a><a class="tree-file" href="/docs/plugins/miniflux"><span class="tf-title">miniflux</span></a><a class="tree-file" href="/docs/plugins/mmc_calendar"><span class="tf-title">mmc_calendar</span></a><a class="tree-file" href="/docs/plugins/openmeteo"><span class="tf-title">openmeteo</span></a><a class="tree-file" href="/docs/plugins/plugin_template"><span class="tf-title">plugin_template</span></a><a class="tree-file" href="/docs/plugins/schedule"><span class="tf-title">schedule</span></a><a class="tree-file" href="/docs/plugins/steam"><span class="tf-title">steam</span></a><a class="tree-file" href="/docs/plugins/weather_landscape"><span class="tf-title">weather_landscape</span></a><a class="tree-file on" href="/docs/plugins/wikipedia" aria-current="page"><span class="tf-title">wikipedia</span></a><a class="tree-file" href="/docs/plugins/zhihu"><span class="tf-title">zhihu</span></a></div></div></nav>
-    <div class="tree-foot">
-      <a href="/">首页</a>
-      
-    </div>
+    <div class="tree-resizer" id="tree-resizer" role="separator" aria-orientation="vertical" aria-label="调整文件树宽度" aria-controls="doc-tree" aria-valuemin="200" aria-valuemax="420" aria-valuenow="252" tabindex="0"></div>
   </aside>
-  <div class="nav-backdrop" id="nav-backdrop" aria-hidden="true"></div>
 
   <div class="shell">
     <header class="topbar">
-      <button type="button" class="menu-btn" aria-label="打开文件树" aria-expanded="false" aria-controls="doc-tree">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      <button type="button" class="tree-expand" id="tree-expand" aria-label="展开侧栏" aria-controls="doc-tree" title="展开侧栏">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M12 9l3 3-3 3"/></svg>
       </button>
       <nav class="crumbs" aria-label="当前位置"><a href="/docs">文档</a><span class="sep">/</span><a href="/docs#plugin-index">插件文档</a><span class="sep">/</span><span class="cur">wikipedia</span></nav>
       <div class="top-actions">
@@ -720,28 +718,89 @@ http://127.0.0.1:5000/wikipedia/json/summary
 </div>
 <script>
 (function(){
-  var mq=window.matchMedia('(max-width:1023.98px)');
+  var root=document.documentElement;
   var tree=document.getElementById('doc-tree');
-  var menuBtn=document.querySelector('.menu-btn');
-  var closeBtn=document.querySelector('.tree-close');
-  var backdrop=document.getElementById('nav-backdrop');
+  var resizer=document.getElementById('tree-resizer');
+  var collapseBtn=document.getElementById('tree-collapse');
+  var expandBtn=document.getElementById('tree-expand');
+  var MIN_W=200,MAX_W=420,DEFAULT_W=252;
 
-  function setOpen(open, focus){
-    if(!tree||!menuBtn||!backdrop) return;
-    tree.classList.toggle('open',open);
-    backdrop.classList.toggle('open',open);
-    menuBtn.setAttribute('aria-expanded',open?'true':'false');
-    document.documentElement.classList.toggle('nav-open',open&&mq.matches);
-    if(focus){ if(open&&closeBtn) closeBtn.focus(); else menuBtn.focus(); }
+  function maxWidth(){
+    return Math.min(MAX_W,Math.max(MIN_W,window.innerWidth-760));
   }
-  if(tree&&menuBtn&&backdrop){
-    menuBtn.addEventListener('click',function(){ setOpen(!tree.classList.contains('open'),true); });
-    if(closeBtn) closeBtn.addEventListener('click',function(){ setOpen(false,true); });
-    backdrop.addEventListener('click',function(){ setOpen(false,true); });
-    document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&tree.classList.contains('open')) setOpen(false,true); });
-    tree.addEventListener('click',function(e){ if(e.target.closest('a')) setOpen(false,false); });
-    if(mq.addEventListener) mq.addEventListener('change',function(){ if(!mq.matches) setOpen(false,false); });
+  function clampWidth(w){
+    return Math.min(Math.max(Math.round(w),MIN_W),maxWidth());
   }
+  function readSavedWidth(){
+    try{
+      var w=parseInt(localStorage.getItem('einkdocs.treeWidth')||'',10);
+      return isFinite(w)?w:DEFAULT_W;
+    }catch(e){ return DEFAULT_W; }
+  }
+  var currentWidth=clampWidth(readSavedWidth());
+  function applyWidth(w,save){
+    currentWidth=clampWidth(w);
+    root.style.setProperty('--tree-w',currentWidth+'px');
+    if(resizer){
+      resizer.setAttribute('aria-valuenow',String(currentWidth));
+      resizer.setAttribute('aria-valuemax',String(maxWidth()));
+    }
+    if(save){
+      try{ localStorage.setItem('einkdocs.treeWidth',String(currentWidth)); }catch(e){}
+    }
+  }
+  function setCollapsed(collapsed,focus){
+    var next=collapsed===true;
+    root.classList.toggle('docs-tree-collapsed',next);
+    try{ localStorage.setItem('einkdocs.treeCollapsed',next?'1':'0'); }catch(e){}
+    if(!next) applyWidth(currentWidth,false);
+    if(focus){
+      if(next&&expandBtn) expandBtn.focus();
+      else if(!next&&collapseBtn) collapseBtn.focus();
+    }
+  }
+  applyWidth(currentWidth,false);
+  if(collapseBtn) collapseBtn.addEventListener('click',function(){ setCollapsed(true,true); });
+  if(expandBtn) expandBtn.addEventListener('click',function(){ setCollapsed(false,true); });
+
+  if(resizer&&tree){
+    var drag=null;
+    resizer.addEventListener('pointerdown',function(e){
+      if(e.button!==undefined&&e.button!==0) return;
+      var rect=tree.getBoundingClientRect();
+      drag={id:e.pointerId,startX:e.clientX,startW:rect.width};
+      root.classList.add('is-resizing');
+      try{ resizer.setPointerCapture(e.pointerId); }catch(err){}
+      e.preventDefault();
+    });
+    resizer.addEventListener('pointermove',function(e){
+      if(!drag||e.pointerId!==drag.id) return;
+      applyWidth(drag.startW+(e.clientX-drag.startX),false);
+    });
+    function endDrag(e){
+      if(!drag||(e.pointerId!==undefined&&e.pointerId!==drag.id)) return;
+      drag=null;
+      root.classList.remove('is-resizing');
+      try{ resizer.releasePointerCapture(e.pointerId); }catch(err){}
+      applyWidth(currentWidth,true);
+    }
+    resizer.addEventListener('pointerup',endDrag);
+    resizer.addEventListener('pointercancel',endDrag);
+    resizer.addEventListener('lostpointercapture',function(){
+      if(drag){ drag=null; root.classList.remove('is-resizing'); applyWidth(currentWidth,true); }
+    });
+    resizer.addEventListener('dblclick',function(){ applyWidth(DEFAULT_W,true); });
+    resizer.addEventListener('keydown',function(e){
+      var step=e.shiftKey?48:16;
+      if(e.key==='ArrowLeft'){ e.preventDefault(); applyWidth(currentWidth-step,true); }
+      else if(e.key==='ArrowRight'){ e.preventDefault(); applyWidth(currentWidth+step,true); }
+      else if(e.key==='Home'){ e.preventDefault(); applyWidth(DEFAULT_W,true); }
+    });
+  }
+  window.addEventListener('resize',function(){
+    if(root.classList.contains('docs-tree-collapsed')) return;
+    if(currentWidth>maxWidth()) applyWidth(currentWidth,false);
+  });
 
   document.querySelectorAll('[data-tree-toggle]').forEach(function(btn){
     btn.addEventListener('click',function(){
