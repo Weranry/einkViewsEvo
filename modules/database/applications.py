@@ -1,5 +1,9 @@
 from modules.database.core import _exec
 from modules.database.accounts import new_evkey, count_evkeys_for_account
+import threading
+
+# 同一进程内串行审批，避免两个管理员同时点批准时都通过上限检查、一次申请发出两把 key
+_APPROVAL_LOCK = threading.RLock()
 
 
 class EvkeyLimitExceeded(Exception):
@@ -127,47 +131,57 @@ def count_evkey_applications(status=None):
     return _exec(sql, params, fetch_one=True)['cnt']
 
 
-def _application_group_id(app):
-    """申请单自带的用户组；老库里没写（NULL/0）时回落到账号当前所在组。
-
-    批准不再让管理员选组：申请时就把申请人所在组写进了这一行，选组只会把
-    「这个人属于哪个组」重新问一遍，答错了还会拿另一个组的上限去卡他。
-    """
-    group_id = app.get('group_id') or 0
-    if group_id:
-        return int(group_id)
-    from modules.database.accounts import get_account_row
-    row = get_account_row(app['account_id']) if app.get('account_id') else None
-    return int((row or {}).get('group_id') or 0)
+def _auto_reject_application(app_id, reason):
+    """把仍为 pending 的申请自动打回并写明原因。"""
+    note = '超出当前用户组配额，系统自动打回：' + reason
+    _exec(
+        "UPDATE evkey_applications SET status = 'rejected', admin_note = ?,"
+        " updated_at = datetime('now') WHERE id = ? AND status = 'pending'",
+        (note, app_id), commit=True,
+    )
 
 
 def approve_evkey_application(app_id, admin_note=''):
-    app = _exec('SELECT * FROM evkey_applications WHERE id = ? AND status = ?',
-                (app_id, 'pending'), fetch_one=True)
-    if not app:
-        return None
-    account_id = app['account_id']
-    limit = group_max_evkeys(_application_group_id(app))
-    # 批准前再卡一次上限：申请时校验过，但排队期间管理员可能已批准过同账号的其他申请
-    held = count_evkeys_for_account(account_id)
-    if evkey_quota(limit, held) == 0:
-        reason = '该用户组不允许创建 evkey' if limit == 0 \
-            else '已持有 %d 个 evkey，达到用户组上限 %d 个' % (held, limit)
-        raise EvkeyLimitExceeded('账号「%s」%s，无法再批准' % (app['account_name'], reason))
-    evkey = new_evkey()
-    # 抢占式改状态：把「仍为 pending」写进 WHERE，用 rowcount 判成败。
-    # 原先的「先 SELECT 判 pending、再无条件 UPDATE」在双击或两个管理员同时审批时，
-    # 两次 SELECT 都会读到 pending，于是各插一把 evkey——一次申请发两个密钥。
-    # 与 reject_evkey_application 同一套原子写法。
-    changed = _exec("UPDATE evkey_applications SET status = 'approved', admin_note = ?, "
-                    "updated_at = datetime('now') "
-                    "WHERE id = ? AND status = 'pending'",
-                    (admin_note, app_id), commit=True, rowcount=True)
-    if not changed:
-        return None
-    _exec('INSERT INTO evkeys (account_id, evkey, description) VALUES (?, ?, ?)',
-          (account_id, evkey, 'auto-generated'), commit=True)
-    return {'account_id': account_id, 'account_name': app['account_name'], 'evkey': evkey}
+    """批准一条 evkey 申请；审批名额一律按账号**当前**用户组上限判定。
+
+    用户可能申请时还在 Ultra、审批前已经降到 Free：此时不再按申请单里记录的旧组
+    放行，超出当前组上限的申请直接自动打回。
+    """
+    with _APPROVAL_LOCK:
+        app = _exec('SELECT * FROM evkey_applications WHERE id = ? AND status = ?',
+                    (app_id, 'pending'), fetch_one=True)
+        if not app:
+            return None
+        account_id = app['account_id']
+        acct = _exec('SELECT group_id FROM accounts WHERE id = ?',
+                     (account_id,), fetch_one=True) if account_id else None
+        if not acct:
+            reason = '账号不存在或已被删除'
+            _auto_reject_application(app_id, reason)
+            raise EvkeyLimitExceeded('账号「%s」%s，已自动打回' % (app['account_name'], reason))
+        limit = group_max_evkeys(acct['group_id'])
+        # 批准前再卡一次上限：申请时校验过，但排队期间管理员可能已批准过同账号的其他申请，
+        # 或用户组已经降级导致上限变小。
+        held = count_evkeys_for_account(account_id)
+        if evkey_quota(limit, held) == 0:
+            reason = '该用户组不允许创建 evkey' if limit == 0 \
+                else '已持有 %d 个 evkey，达到用户组上限 %d 个' % (held, limit)
+            _auto_reject_application(app_id, reason)
+            raise EvkeyLimitExceeded('账号「%s」%s，已自动打回' % (app['account_name'], reason))
+        evkey = new_evkey()
+        # 抢占式改状态：把「仍为 pending」写进 WHERE，用 rowcount 判成败。
+        # 原先的「先 SELECT 判 pending、再无条件 UPDATE」在双击或两个管理员同时审批时，
+        # 两次 SELECT 都会读到 pending，于是各插一把 evkey——一次申请发两个密钥。
+        # 与 reject_evkey_application 同一套原子写法。
+        changed = _exec("UPDATE evkey_applications SET status = 'approved', admin_note = ?, "
+                        "updated_at = datetime('now') "
+                        "WHERE id = ? AND status = 'pending'",
+                        (admin_note, app_id), commit=True, rowcount=True)
+        if not changed:
+            return None
+        _exec('INSERT INTO evkeys (account_id, evkey, description) VALUES (?, ?, ?)',
+              (account_id, evkey, 'auto-generated'), commit=True)
+        return {'account_id': account_id, 'account_name': app['account_name'], 'evkey': evkey}
 
 
 def reject_evkey_application(app_id, admin_note=''):

@@ -171,7 +171,8 @@ def touch_device(device_id, status='', error='', ip='', firmware=''):
 
 
 def count_devices_for_account(account_id):
-    row = _exec('SELECT COUNT(*) AS cnt FROM devices WHERE account_id = ?',
+    """账号当前可用（未锁定）的自有设备数；降级后超额锁定的设备隐藏且不占名额。"""
+    row = _exec('SELECT COUNT(*) AS cnt FROM devices WHERE account_id = ? AND locked = 0',
                 (account_id,), fetch_one=True)
     return int(row['cnt']) if row else 0
 
@@ -187,7 +188,7 @@ def list_account_devices_overview():
     rows = _exec(
         'SELECT a.id AS account_id, a.uid AS account_uid, a.name AS account_name, a.group_id AS group_id,'
         ' g.name AS group_name, g.category AS group_category, g.max_devices AS group_max_devices,'
-        ' (SELECT COUNT(*) FROM devices d WHERE d.account_id = a.id) AS device_count'
+        ' (SELECT COUNT(*) FROM devices d WHERE d.account_id = a.id AND d.locked = 0) AS device_count'
         ' FROM accounts a LEFT JOIN user_groups g ON g.id = a.group_id'
         ' ORDER BY a.id',
         fetch_all=True)
@@ -231,11 +232,20 @@ def delete_device(device_id):
     """解除配对：连带删掉渲染项与配对会话（遥测历史由外键级联清理）"""
     if not device_id:
         return
-    row = _exec('SELECT id, account_id, last_image_path FROM devices WHERE id = ?',
+    row = _exec('SELECT id, account_id, last_image_path, locked FROM devices WHERE id = ?',
                 (device_id,), fetch_one=True) or {}
     _exec('DELETE FROM device_tasks WHERE device_id = ?', (device_id,), commit=True)
     _exec('DELETE FROM device_pairings WHERE device_id = ?', (device_id,), commit=True)
     _exec('DELETE FROM devices WHERE id = ?', (device_id,), commit=True)
+    # 删掉一台未锁定设备释放名额后，按添加时间解锁一台被锁定的设备；
+    # 删的若是锁定设备，可用名额没变，不触发解锁。
+    if row and row.get('account_id') and not int(row.get('locked') or 0):
+        try:
+            from modules.database.entitlements import reconcile_account_devices
+            reconcile_account_devices(int(row['account_id']))
+        except Exception:
+            from modules.utils import plog
+            plog.exception('设备删除后同步锁定名额失败')
     # 缩略图与最近图都是文件不是表数据：删设备时顺手清掉，不然两个目录会一直留孤儿文件
     try:
         from modules.device import thumbs
@@ -306,13 +316,13 @@ def list_devices_owned_and_shared(account_id):
         return []
     owned = _exec(
         'SELECT d.*, 1 AS owner, NULL AS shared_by_id, NULL AS shared_by_name '
-        'FROM devices d WHERE d.account_id = ? ORDER BY d.id',
+        'FROM devices d WHERE d.account_id = ? AND d.locked = 0 ORDER BY d.id',
         (account_id,), fetch_all=True)
     shared = _exec(
         'SELECT d.*, 0 AS owner, d.account_id AS shared_by_id, a.name AS shared_by_name '
         'FROM device_shares s JOIN devices d ON d.id = s.device_id '
         'LEFT JOIN accounts a ON a.id = d.account_id '
-        'WHERE s.account_id = ? ORDER BY d.id',
+        'WHERE s.account_id = ? AND d.locked = 0 ORDER BY d.id',
         (account_id,), fetch_all=True)
     return list(owned) + list(shared)
 
@@ -351,6 +361,7 @@ def bind_device_to_account(hw_uid, account_id, payload=None):
                              payload.get('width', 0), payload.get('height', 0),
                              payload.get('palette') or 'bw',
                              firmware=payload.get('firmware', ''))
+    old_account_id = device.get('account_id')
     update_fields = dict(account_id=account_id, model=payload.get('model', ''),
                          width=payload.get('width', 0), height=payload.get('height', 0),
                          palette=payload.get('palette') or 'bw',
@@ -359,6 +370,10 @@ def bind_device_to_account(hw_uid, account_id, payload=None):
     if not str(device.get('name') or '').strip():
         update_fields['name'] = default_device_name(hw_uid)
     update_device(device['id'], **update_fields)
+    if old_account_id and int(old_account_id) != int(account_id):
+        # 设备从旧账号转走：旧账号释放名额，按添加时间补解锁一台被锁设备
+        from modules.database.entitlements import reconcile_account_devices
+        reconcile_account_devices(int(old_account_id))
     return device['id']
 
 
@@ -379,6 +394,8 @@ def device_quota_error(account_id, hw_uid):
     """
     existing = get_device_by_hw_uid(hw_uid)
     if existing and existing.get('account_id') == account_id:
+        if int(existing.get('locked') or 0):
+            return ('device.err_locked', {})
         return None
     from modules.database.accounts import get_account_by_id
     from modules.errors.errors import AccessDeniedError
@@ -898,7 +915,7 @@ def list_offline_devices(threshold_iso):
     return _exec(
         'SELECT d.*, a.name AS account_name FROM devices d'
         ' LEFT JOIN accounts a ON a.id = d.account_id'
-        ' WHERE d.enabled = 1 AND d.account_id IS NOT NULL'
+        ' WHERE d.enabled = 1 AND d.locked = 0 AND d.account_id IS NOT NULL'
         " AND d.token_hash <> '' AND d.last_seen_at IS NOT NULL"
         ' AND d.last_seen_at < ? AND d.offline_alerted = 0 ORDER BY d.id',
         (threshold_iso,), fetch_all=True)

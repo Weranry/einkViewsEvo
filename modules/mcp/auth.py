@@ -34,6 +34,9 @@ async def resolve_mcp_identity(request):
         if await asyncio.to_thread(has_accounts):
             user = await asyncio.to_thread(get_account_by_evkey, token)
             if not user:
+                from modules.database.accounts import is_evkey_locked
+                if await asyncio.to_thread(is_evkey_locked, token):
+                    raise _unauthorized('evkey 已被锁定：当前用户组配额不足')
                 raise _unauthorized('evkey 无效，或所属账号/密钥已被禁用')
             return {
                 'account_id': user['id'],

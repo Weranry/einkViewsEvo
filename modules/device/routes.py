@@ -280,6 +280,9 @@ async def _authenticate(request):
     row = await asyncio.to_thread(store.get_device_by_token_hash, store.hash_device_token(token))
     if row is None or not store.verify_device_token(row, token):
         raise AuthError('device.err_token_invalid')
+    # 用户组降级后超额设备被锁定：设备端直接拿到「已锁定」，不进入渲染/遥测链路
+    if int(row.get('locked') or 0):
+        raise AccessDeniedError('device.err_locked')
     if not int(row.get('enabled') or 0):
         raise AccessDeniedError('device.err_disabled')
     return row
@@ -491,9 +494,11 @@ async def device_pair_request(request: Request):
     evkey = (request.headers.get('evkey') or request.query_params.get('evkey') or '').strip()
     account_id = None
     if evkey:
-        from modules.database.accounts import get_account_by_evkey
+        from modules.database.accounts import get_account_by_evkey, is_evkey_locked
         account = await asyncio.to_thread(get_account_by_evkey, evkey)
         if not account:
+            if await asyncio.to_thread(is_evkey_locked, evkey):
+                raise AuthError('api.err_evkey_locked')
             raise AuthError('api.err_evkey_invalid')
         account_id = account['id']
 
@@ -574,6 +579,8 @@ async def device_pair(request: Request):
         device = await asyncio.to_thread(store.get_device, pairing.get('device_id'))
         if device is None:
             raise NotFoundError('device.err_pair_missing')
+        if int(device.get('locked') or 0):
+            raise AccessDeniedError('device.err_locked')
         token = store.new_device_token()
         await asyncio.to_thread(store.set_device_token, device['id'], token)
         from modules.device.schedule import build_next_url
@@ -625,6 +632,16 @@ async def device_pair(request: Request):
         device = await asyncio.to_thread(store.get_device, pairing['device_id'])
     if device is None:
         device = await asyncio.to_thread(store.get_device_by_hw_uid, hw_uid)
+    if device is not None and int(device.get('locked') or 0):
+        raise AccessDeniedError('device.err_locked')
+    # 名额在**真正绑定**的这一刻校验，且必须放在新建 / 改写设备档案之前：
+    # 若先 create_device(account_id=...) 再校验，新设备会以「已属于本账号」的身份
+    # 直接跳过名额判断，上限就形同虚设。re-pair 自身设备不重复占名额。
+    if account_id:
+        denied = await _enforce_device_quota(account_id, hw_uid)
+        if denied is not None:
+            raise AccessDeniedError(denied[0], **denied[1])
+    old_owner_id = device.get('account_id') if device is not None else None
     if device is None:
         device_id = await asyncio.to_thread(
             store.create_device, account_id, hw_uid,
@@ -639,13 +656,10 @@ async def device_pair(request: Request):
             height=payload.get('height', 0), palette=payload.get('palette') or 'bw',
             firmware=payload.get('firmware', ''))
         device = await asyncio.to_thread(store.get_device, device['id'])
-
-    # 名额在**真正绑定**的这一刻校验：放在 pair/request 会让「配额已满」多绕一轮，
-    # 放在这里则是权威判定点，且 re-pair 自身设备不会被自己的名额挡住。
-    if account_id:
-        denied = await _enforce_device_quota(account_id, hw_uid)
-        if denied is not None:
-            raise AccessDeniedError(denied[0], **denied[1])
+        if old_owner_id and old_owner_id != account_id:
+            # 设备从旧账号转走：旧账号释放一个可用名额，按添加时间补解锁一台被锁设备
+            from modules.database.entitlements import reconcile_account_devices
+            await asyncio.to_thread(reconcile_account_devices, old_owner_id)
 
     token = store.new_device_token()
     await asyncio.to_thread(store.set_device_token, device['id'], token)

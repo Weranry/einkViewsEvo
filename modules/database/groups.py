@@ -275,6 +275,10 @@ def update_group(group_id, **kwargs):
     clauses = ', '.join(f'{k} = ?' for k in sets)
     values = list(sets.values()) + [group_id]
     _exec(f'UPDATE user_groups SET {clauses} WHERE id = ?', values, commit=True)
+    if {'max_devices', 'max_evkeys', 'category'} & set(sets):
+        # 组限额变小 / 由管理组改为普通组时立即锁定超额资产并打回超额申请
+        from modules.database.entitlements import reconcile_group_accounts
+        reconcile_group_accounts(group_id)
 
 
 def delete_group(group_id):
@@ -297,10 +301,14 @@ def transfer_group_accounts(from_group_id, to_group_id):
 
     accounts.group_id 是 ON DELETE CASCADE：删组前不先转移会连带删掉账号与 evkey。
     """
+    rows = _exec('SELECT id FROM accounts WHERE group_id = ?', (from_group_id,), fetch_all=True) or []
     _exec(
         'UPDATE accounts SET group_id = ? WHERE group_id = ?',
         (to_group_id, from_group_id), commit=True,
     )
+    from modules.database.entitlements import reconcile_account_locks
+    for row in rows:
+        reconcile_account_locks(int(row['id']))
 
 
 # ---- Group Permissions ----

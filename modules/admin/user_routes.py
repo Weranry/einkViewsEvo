@@ -407,6 +407,8 @@ async def admin_create_evkey(account_id: int, request: Request):
 async def admin_delete_evkey(evkey_id: int):
     from modules.database.accounts import delete_evkey
     await asyncio.to_thread(delete_evkey, evkey_id)
+    from modules.auth.auth import invalidate_auth_cache
+    invalidate_auth_cache()
     return JSONResponse({'success': True})
 
 @router.put('/api/evkeys/{evkey_id}')
@@ -970,7 +972,7 @@ async def admin_batch_applications(request: Request):
         batch_approve_evkey_applications, batch_reject_evkey_applications,
     )
     if action == 'approve':
-        # 不再收 group_id：上限按申请单自带的组判定，见 _application_group_id
+        # 名额按账号**当前**用户组上限判定；超出当前组的申请在批准时会自动打回
         keys, skipped = await asyncio.to_thread(batch_approve_evkey_applications, ids, note)
         if not keys:
             # 全被跳过时把原因带出去，比笼统的「不存在或已处理」有用

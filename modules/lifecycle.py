@@ -48,6 +48,9 @@ def setup_persistence(app):
     }
     # 停机期间到期的激活码账号也要归位，所以启动先扫一次（缓存此时还没建，不用失效）
     sweep_expirations(app)
+    # 历史库里可能已经存在降级后超额的设备 / evkey 与待审申请：启动时补做锁定与打回
+    from modules.database.entitlements import reconcile_all_account_locks
+    reconcile_all_account_locks()
 
 
 def reload_after_restore(app):
@@ -111,6 +114,8 @@ def reload_after_restore(app):
 
     # 恢复出来的库可能带着已到期的会员，按启动时同一套逻辑归位一次
     sweep_expirations(app)
+    from modules.database.entitlements import reconcile_all_account_locks
+    reconcile_all_account_locks()
 
 
 def reset_after_record_clear(app):

@@ -58,7 +58,11 @@ async def _approve_one(request, signin_id, note=''):
         return error_response(t_req(request, 'device.signin_taken'), 409)
     denied = await asyncio.to_thread(store.device_quota_error, account_id, hw_uid)
     if denied:
-        # 名额已满：store 回的是取词键，文案按请求语言在这儿拼（与 /device/pair、账号面认领同一组键）
+        # 名额已满：这条待审签入自动打回，避免下次再按同一份待办放行
+        await asyncio.to_thread(
+            store.set_signin_status, signin_id, 'rejected',
+            '超出当前用户组配额，系统自动打回', '系统')
+        # store 回的是取词键，文案按请求语言在这儿拼（与 /device/pair、账号面认领同一组键）
         return error_response(t_req(request, denied[0], **denied[1]), 400)
     payload = json_object(signin.get('payload_json'))
     device_id = await asyncio.to_thread(store.bind_device_to_account, hw_uid, account_id, payload)
@@ -196,7 +200,7 @@ async def admin_update_device(device_id: str, request: Request):
     if 'enabled' not in body:
         return error_response(t_req(request, 'user.unknown_action'), 400)
     device = await asyncio.to_thread(store.get_device, did)
-    if not device:
+    if not device or int(device.get('locked') or 0):
         return error_response(t_req(request, 'device.not_found'), 404)
     enabled = 1 if body.get('enabled') else 0
     await asyncio.to_thread(store.update_device, did, enabled=enabled)
@@ -215,7 +219,7 @@ async def admin_delete_device(device_id: str, request: Request):
     if not did:
         return error_response(t_req(request, 'device.not_found'), 404)
     device = await asyncio.to_thread(store.get_device, did)
-    if not device:
+    if not device or int(device.get('locked') or 0):
         return error_response(t_req(request, 'device.not_found'), 404)
     hw_uid = device.get('hw_uid') or ''
     owner_id = device.get('account_id')

@@ -280,6 +280,7 @@ def init_db():
             evkey TEXT NOT NULL UNIQUE,
             description TEXT DEFAULT '',
             enabled INTEGER DEFAULT 1,
+            locked INTEGER NOT NULL DEFAULT 0,
             created_at TEXT DEFAULT (datetime('now')),
             FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
         );
@@ -357,6 +358,7 @@ def init_db():
             invert INTEGER NOT NULL DEFAULT 0,
             firmware TEXT NOT NULL DEFAULT '',
             enabled INTEGER NOT NULL DEFAULT 1,
+            locked INTEGER NOT NULL DEFAULT 0,
             timezone TEXT NOT NULL DEFAULT '',
             schedule_type TEXT NOT NULL DEFAULT 'interval',
             interval_seconds INTEGER NOT NULL DEFAULT 300,

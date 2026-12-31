@@ -281,4 +281,8 @@ def expire_accounts(today=None):
         after = get_membership(r['id'])
         if before.get(r['id']) and after:
             log_change(r['id'], 'expire', before[r['id']], after, '会员到期自动归位', '')
+    # 到期归位同样是一次降级：按新组限额锁定超额设备 / evkey、打回超额申请
+    from modules.database.entitlements import reconcile_account_locks
+    for r in rows:
+        reconcile_account_locks(r['id'])
     return [(r['id'], r['group_id'], r['fallback_group_id'], r['expires_on']) for r in rows]

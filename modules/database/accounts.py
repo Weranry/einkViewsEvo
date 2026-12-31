@@ -136,7 +136,7 @@ def list_expiring_accounts(start_on, end_on):
 def get_all_accounts():
     return _exec(
         f'SELECT {_ACCOUNT_FIELDS}, '
-        '(SELECT COUNT(*) FROM evkeys e WHERE e.account_id = a.id) as evkey_count '
+        '(SELECT COUNT(*) FROM evkeys e WHERE e.account_id = a.id AND e.locked = 0) as evkey_count '
         f'{_ACCOUNT_FROM} ORDER BY a.id',
         fetch_all=True,
     )
@@ -204,6 +204,10 @@ def update_account(account_id, **kwargs):
     clauses = ', '.join(f'{k} = ?' for k in sets)
     values = list(sets.values()) + [account_id]
     _exec(f'UPDATE accounts SET {clauses} WHERE id = ?', values, commit=True)
+    if 'group_id' in sets:
+        # 换组可能降级：立即按新组限额锁定超额设备 / evkey，打回超额待审申请
+        from modules.database.entitlements import reconcile_account_locks
+        reconcile_account_locks(account_id)
 
 
 def set_account_login_methods(account_id, methods):
@@ -232,6 +236,8 @@ def set_account_membership(account_id, group_id, expires_on='', fallback_group_i
         (int(group_id), expires_on or '', int(fallback_group_id or 0), account_id),
         commit=True,
     )
+    from modules.database.entitlements import reconcile_account_locks
+    reconcile_account_locks(account_id)
 
 
 def set_account_password(account_id, password):
@@ -393,7 +399,7 @@ def count_accounts_in_group(group_id):
 
 
 def get_evkey_count():
-    row = _exec('SELECT COUNT(*) as cnt FROM evkeys', fetch_one=True)
+    row = _exec('SELECT COUNT(*) as cnt FROM evkeys WHERE locked = 0', fetch_one=True)
     return row['cnt'] if row else 0
 
 
@@ -410,6 +416,9 @@ def update_accounts_group(account_ids, group_id):
         f'UPDATE accounts SET group_id = ? WHERE id IN ({_id_placeholders(account_ids)})',
         [group_id] + list(account_ids), commit=True,
     )
+    from modules.database.entitlements import reconcile_account_locks
+    for account_id in account_ids:
+        reconcile_account_locks(account_id)
 
 
 def set_accounts_enabled(account_ids, enabled):
@@ -452,25 +461,34 @@ def get_account_by_evkey(evkey):
         "g.builtin as group_builtin, e.id as evkey_id "
         "FROM evkeys e JOIN accounts a ON e.account_id = a.id "
         "JOIN user_groups g ON a.group_id = g.id "
-        "WHERE e.evkey = ? AND a.enabled = 1 AND e.enabled = 1",
+        "WHERE e.evkey = ? AND a.enabled = 1 AND e.enabled = 1 AND e.locked = 0",
         (evkey,), fetch_one=True,
     )
 
 
+def is_evkey_locked(evkey):
+    """该 evkey 是否存在且处于超额锁定状态（用于鉴权时区分「锁定」与「无效」）。"""
+    row = _exec('SELECT locked FROM evkeys WHERE evkey = ?', (evkey,), fetch_one=True)
+    return bool(row and int(row.get('locked') or 0))
+
+
 def get_evkeys_for_account(account_id):
+    """账号可见的 evkey 列表：超额锁定并隐藏的 evkey 不在列表中返回。"""
     return _exec(
-        'SELECT * FROM evkeys WHERE account_id = ? ORDER BY id',
+        'SELECT * FROM evkeys WHERE account_id = ? AND locked = 0 ORDER BY id',
         (account_id,), fetch_all=True,
     )
 
 
 def count_evkeys_for_account(account_id):
-    """账号已持有的 evkey 数（含被禁用的）。
+    """账号当前可用（未锁定）的 evkey 数（含被禁用的）。
 
     持有上限看的是"占用名额"，禁用只是停用、名额仍占着——否则禁用一下就能
-    再申请一个，上限形同虚设。只有删除才释放名额。
+    再申请一个，上限形同虚设。只有删除才释放名额；降级后超出上限的 evkey
+    会被锁定隐藏，不再计入可用数量（它们也不允许再创建新的）。
     """
-    row = _exec('SELECT COUNT(*) as cnt FROM evkeys WHERE account_id = ?', (account_id,), fetch_one=True)
+    row = _exec('SELECT COUNT(*) as cnt FROM evkeys WHERE account_id = ? AND locked = 0',
+                (account_id,), fetch_one=True)
     return row['cnt'] if row else 0
 
 
@@ -487,7 +505,16 @@ def create_evkey(account_id, evkey, description=''):
 
 
 def delete_evkey(evkey_id):
+    """删除 evkey；删的是未锁定的 key 时，按添加时间解锁一个被锁定的 key。
+
+    删锁定的 key 不释放可用名额，因此不触发解锁。
+    """
+    row = _exec('SELECT id, account_id, locked FROM evkeys WHERE id = ?',
+                (evkey_id,), fetch_one=True) or {}
     _exec('DELETE FROM evkeys WHERE id = ?', (evkey_id,), commit=True)
+    if row and row.get('account_id') and not int(row.get('locked') or 0):
+        from modules.database.entitlements import reconcile_account_evkeys
+        reconcile_account_evkeys(int(row['account_id']))
 
 
 def toggle_evkey(evkey_id, enabled):

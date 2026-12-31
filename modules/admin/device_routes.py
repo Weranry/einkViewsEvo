@@ -92,7 +92,7 @@ async def _owned_device(request, device_id):
         return None, None, err
     did = _parse_id(device_id)
     device = await asyncio.to_thread(store.get_device, did) if did else None
-    if not device or device.get('account_id') != user['id']:
+    if not device or device.get('account_id') != user['id'] or int(device.get('locked') or 0):
         return None, None, _not_found(request)
     row = dict(device)
     row['owner'] = 1
@@ -110,7 +110,7 @@ async def _editable_device(request, device_id):
         return None, None, err
     did = _parse_id(device_id)
     device = await asyncio.to_thread(store.get_device, did) if did else None
-    if not device:
+    if not device or int(device.get('locked') or 0):
         return None, None, _not_found(request)
     row = dict(device)
     if device.get('account_id') == user['id']:
@@ -133,7 +133,7 @@ async def _editable_task(request, task_id):
     tid = _parse_id(task_id)
     task = await asyncio.to_thread(store.get_device_task, tid) if tid else None
     device = await asyncio.to_thread(store.get_device, task.get('device_id')) if task else None
-    if not device:
+    if not device or int(device.get('locked') or 0):
         return None, None, None, _not_found(request)
     if device.get('account_id') != user['id']:
         if not await asyncio.to_thread(store.is_device_shared_with, device['id'], user['id']):
@@ -642,6 +642,7 @@ async def delete_my_device(device_id: str, request: Request):
     """解绑并删除设备（渲染项随外键级联清掉，旧令牌立即失效）。
 
     只有**属主**能删：被共享者可以改设置与渲染项，但删设备等于动别人的资产。
+    删掉一台未锁定设备后，store 会按添加时间解锁一台被锁定的设备。
     """
     user, device, err = await _owned_device(request, device_id)
     if err:

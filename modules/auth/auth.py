@@ -303,6 +303,10 @@ async def check_auth(request: Request):
         if is_db_available() and await asyncio.to_thread(_cached_has_users):
             user = await asyncio.to_thread(_cached_get_user, evkey)
             if user is None:
+                # 降级后被锁定的 evkey：明确返回「已锁定」，不要混成普通无效 key
+                from modules.database.accounts import is_evkey_locked
+                if await asyncio.to_thread(is_evkey_locked, evkey):
+                    raise AuthError('api.err_evkey_locked')
                 raise AuthError('api.err_evkey_invalid')
             request.state.user = user
             request.state.user_group_id = user['group_id']

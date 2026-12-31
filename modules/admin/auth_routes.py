@@ -795,5 +795,8 @@ async def my_delete_evkey(evkey_id: int, request: Request):
     mine = get_evkeys_for_account(user['id'])
     if not any(e['id'] == evkey_id for e in mine):
         return error_response(t_req(request, 'msg.forbidden'), 403)
-    delete_evkey(evkey_id)
+    await asyncio.to_thread(delete_evkey, evkey_id)
+    # 删除未锁定 key 会释放名额并解锁最早被锁定的 key，鉴权缓存同步作废
+    from modules.auth.auth import invalidate_auth_cache
+    invalidate_auth_cache()
     return JSONResponse({'success': True})

@@ -521,6 +521,11 @@ MIGRATIONS = [
                 'ALTER TABLE accounts ADD COLUMN login_by_uid INTEGER NOT NULL DEFAULT 1'),
     _add_column(75, 'accounts.login_by_email', 'accounts', 'login_by_email',
                 'ALTER TABLE accounts ADD COLUMN login_by_email INTEGER NOT NULL DEFAULT 1'),
+    # 用户组降级后的超额资产锁定：设备 / evkey 各自带 locked 标记，由 entitlements 同步。
+    _add_column(76, 'devices.locked', 'devices', 'locked',
+                'ALTER TABLE devices ADD COLUMN locked INTEGER NOT NULL DEFAULT 0'),
+    _add_column(77, 'evkeys.locked', 'evkeys', 'locked',
+                'ALTER TABLE evkeys ADD COLUMN locked INTEGER NOT NULL DEFAULT 0'),
 ]
 
 LATEST_VERSION = max(item[0] for item in MIGRATIONS)
