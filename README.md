@@ -89,7 +89,7 @@ Vercel 侧只需配置前两个（`EVKEY` 必填，`AUTH_ENABLE` 可选）：`PO
 
 启用鉴权后的校验顺序：数据库用户（账号下的 evkey）→ 环境变量 `EVKEY`。本地模式若数据库里已有账号，则优先按数据库匹配；Vercel 模式不查库，直接比对 `EVKEY` 环境变量。
 
-## 命令行（`cli.py`）
+## 命令行（`modules/cli`）
 
 进程外的管理入口，不用起服务、不用开面板就能看状态、查更新、重启、备份。服务首次启动会自动把 inkviews 装进 PATH，之后任意目录直接敲：`einkviews status`、`doctor`、`update check|apply`、`svc restart`、`cfg get|set`、`db backup|vacuum`、`acct`、`code`，`einkviews --help` 看全部。服务内控制台的 `>>>` 与它共用同一份实现。完整用法见[命令行手册](/docs/framework/cli)。
 
@@ -119,7 +119,7 @@ Vercel 侧只需配置前两个（`EVKEY` 必填，`AUTH_ENABLE` 可选）：`PO
 | `modules/utils/metrics.py` | Prometheus 文本出口 `/metrics`（手写，不引第三方库；只读内存里已有的计数，每段各自兜底） |
 | `modules/utils/route_walk.py` | 展开 FastAPI 惰性 include 的路由（`include_router` 不再把子路由摊平到 `app.router.routes`，`route_walk.iter_routes()` 负责递归展开） |
 | `modules/utils/timezone.py` | 统一时区与时间戳工具（`utc_now_iso()` 等），其他模块不得自行拼时间字符串 |
-| `cli.py` + `modules/cli/` | 进程外命令行：`out`（竖排输出与遮罩）/`context`（项目根、库、端口、systemd 判定）/`cmd_status`（`status`、`doctor`）/`cmd_update`（`update`、`svc`）/`cmd_ops`（`plugin`、`cfg`、`cache`、`log`）/`cmd_data`（`db`、`acct`、`code`）。不启动 FastAPI，命令一律复用现有模块 |
+| `modules/cli/` | 进程外命令行：`__main__.py`（入口）/`out`（竖排输出与遮罩）/`context`（项目根、库、端口、systemd 判定）/`cmd_status`（`status`、`doctor`）/`cmd_update`（`update`、`svc`）/`cmd_ops`（`plugin`、`cfg`、`cache`、`log`）/`cmd_data`（`db`、`acct`、`code`）。不启动 FastAPI，命令一律复用现有模块 |
 | `modules/prerender/` | 定时预渲染：`keying`（缓存键）/`params`（参数解析，与路由共用）/`artifact`（成品编码为索引数组与按 `cmode` 解码）/`store`（任务与成品缓存读写、命中路径、寿命回收）/`runner`（渲染单个任务）/`scheduler`（排期与调度循环，支持固定间隔 / 每日多时刻 / 5 段 cron）/`memcache`（命中路径的内存成品缓存）/`alerts`（任务失败时 POST 通用 JSON webhook） |
 | `modules/utils/login_guard.py` | 登录防撞库（未启用共享后端时是进程内内存，按账号与来源 IP 分别计数锁定） |
 | `modules/mcp/` | MCP（AI Agent）接口：`routes.py`（`POST /mcp` 的 JSON-RPC 外壳、开关/限流/审计）、`auth.py`（Bearer evkey 鉴权）、`tools.py`（插件目录/预览/设备/预渲染工具，薄封装现有模块） |

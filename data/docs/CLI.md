@@ -9,7 +9,7 @@ einkviews --help          # 总览
 einkviews status          # 单次执行
 ```
 
-`einkviews` 是放进 PATH 里的壳，内部等价于 `python -B cli.py "$@"`；没装壳时直接用后者。
+`einkviews` 是放进 PATH 里的壳，内部等价于 `python -B modules/cli/__main__.py "$@"`（在项目根目录也可用 `python -B -m modules.cli "$@"`）；没装壳时直接用后者。
 
 壳由服务首次启动时自己写（`run.py` → `modules/cli/entry.py`，幂等），也可手动：
 
@@ -144,5 +144,5 @@ einkviews db vacuum
 
 - 退出码：`0` 成功、`1` 失败、`2` 参数或确认问题（缺 `-y` 也返回 2），便于 shell 与 cron 判断。
 - 密钥类配置（`SENSITIVE_KEYS`）默认输出 `••••••`，加 `--show` 才给明码。
-- 输出是纯文本竖排，没有 ANSI 序列时自动去色，`cli.py cfg list | grep KEY` 可直接用。
-- `cli.py` 与 `run.py` 一样关掉字节码写入，跑完不在目录里留 `__pycache__`。
+- 输出是纯文本竖排，没有 ANSI 序列时自动去色，`einkviews cfg list | grep KEY` 可直接用。
+- `modules/cli/__main__.py` 与 `run.py` 一样关掉字节码写入，跑完不在目录里留 `__pycache__`。

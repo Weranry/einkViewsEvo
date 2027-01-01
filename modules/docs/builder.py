@@ -31,7 +31,7 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..
 README_PATH = os.path.join(PROJECT_ROOT, 'README.md')
 # 命令行手册：和 README 并列的第二篇项目文档，走同一套 Markdown → HTML 渲染，
 # 在文件树里单独占一条（`/docs/cli`），不塞进 README 里
-CLI_PATH = os.path.join(PROJECT_ROOT, 'CLI.md')
+CLI_PATH = os.path.join(PROJECT_ROOT, 'data', 'docs', 'CLI.md')
 LOCAL_OUT_DIR = os.path.join(PROJECT_ROOT, 'data', 'docs')
 STATIC_OUT_DIR = os.path.join(PROJECT_ROOT, 'public', 'docs')
 MANIFEST_NAME = '.manifest.json'
@@ -93,7 +93,7 @@ _CHAPTER_SLUGS = {
     '获取代码': 'get-code',
     '运行方式（双入口）': 'running',
     '鉴权说明': 'auth',
-    '命令行（cli.py）': 'cli-entry',
+    '命令行（modules/cli）': 'cli-entry',
     'MCP 接口（给 AI Agent 用）': 'mcp',
     '代码结构（关键模块）': 'structure',
     '内容策略（聚合路由）': 'policy',

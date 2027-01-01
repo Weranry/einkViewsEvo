@@ -83,7 +83,7 @@ def cmd_update_apply(args):
         out.done('依赖已安装：%s' % ', '.join(result['requirements']))
     if getattr(args, 'restart', False):
         return cmd_svc_restart(args)
-    out.note('前端与后端文件已换，服务未重启；要生效请再跑 `cli.py svc restart`')
+    out.note('前端与后端文件已换，服务未重启；要生效请再跑 `einkviews svc restart`')
     return 0
 
 

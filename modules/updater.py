@@ -11,7 +11,8 @@
 
 范围是刻意划死的：**只动框架与 requirements，不碰 `plugins/` 与 `data/`**。
 插件目录是使用方自己写/自己装的，`data/` 是运行数据（数据库、备份、上传），
-被一次自动更新覆盖掉就是事故。更新完框架代码必须重启进程才生效（插件热重载只覆盖
+被一次自动更新覆盖掉就是事故。唯一例外是 `data/docs/CLI.md`——它是随框架
+发布的文档源，不随数据变化，需要跟着框架一起更新。更新完框架代码必须重启进程才生效（插件热重载只覆盖
 `plugins/**`），因此本模块只负责「把文件换好」，重启由调用方决定（见 `restart_process`）。
 
 所有函数都是同步阻塞的（git / pip 都是外部进程），调用方负责放进 worker 线程。
@@ -38,6 +39,7 @@ FRAMEWORK_PATHS = (
     'requirements.txt',
     'requirements-local.txt',
     'public',
+    'data/docs/CLI.md',
 )
 
 # 清残留的范围：只有 modules。public/ 里可能放着使用方自己的站点资源，删错就是事故；

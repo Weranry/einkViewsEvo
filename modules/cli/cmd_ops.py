@@ -70,7 +70,7 @@ def cmd_plugin_off(args):
 
 
 def cmd_plugin_reload(args):
-    out.note('插件改动需要重启服务：`cli.py svc restart`（进程外无法热替换模块）')
+    out.note('插件改动需要重启服务：`einkviews svc restart`（进程外无法热替换模块）')
     return 2
 
 

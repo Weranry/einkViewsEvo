@@ -36,7 +36,7 @@ def startup_banner():
 
 
 def print_help():
-    """两段：进程内那几条（要 app 对象），运维那套（与 cli.py 同一份注册表）。"""
+    """两段：进程内那几条（要 app 对象），运维那套（与 modules/cli 同一份注册表）。"""
     rows_local = [
         ('help', '显示此帮助，help <命令> 看参数'),
         ('routes', '列出所有路由及其参数'),
@@ -192,7 +192,7 @@ def console_listener(app, plugin_result, server):
                 # help update / help db —— 直接展开该命令的 argparse 帮助
                 topic = raw.split(None, 1)[1].strip()
                 if topic.lower() == 'shell':
-                    print(' shell 只能在进程外启动：python -B cli.py shell')
+                    print(' shell 只能在进程外启动：python -B modules/cli/__main__.py shell')
                 elif not _run_cli(topic + ' --help'):
                     print(f"未知命令: '{topic}', 输入 'help' 查看可用命令.")
             elif cmd == 'routes':
@@ -223,7 +223,7 @@ def console_listener(app, plugin_result, server):
             elif cmd == '':
                 continue
             else:
-                # 其余命令（status / doctor / update / cfg / db / acct …）与 `cli.py` 共用
+                # 其余命令（status / doctor / update / cfg / db / acct …）与 `modules/cli/` 共用
                 # 同一套实现：这边只补了上面几条要拿 app 对象的进程内命令，
                 # 不另外维护第二份命令表
                 if not _run_cli(raw):

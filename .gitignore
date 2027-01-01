@@ -1,6 +1,9 @@
 # 运行数据：数据库里有账号口令哈希与全部 evkey（明文），以及备份/上传产物。
 # 这些文件绝不能进版本库，一次 `git add .` 就会把整套凭据带走。
-data/
+data/*
+!data/docs/
+data/docs/*
+!data/docs/CLI.md
 
 # Python 运行产物
 __pycache__/

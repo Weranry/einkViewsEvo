@@ -17,7 +17,7 @@ def root():
 
 
 def ensure_path():
-    """把项目根塞进 sys.path：直接 `python cli.py` 时 `modules` 才 import 得到。"""
+    """把项目根塞进 sys.path：直接 `python -B modules/cli/__main__.py` 时 `modules` 才 import 得到。"""
     if PROJECT_ROOT not in sys.path:
         sys.path.insert(0, PROJECT_ROOT)
 

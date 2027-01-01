@@ -2,7 +2,7 @@
 
 首次启动自动安装（幂等，内容一致就不重写），也可以手动
 `einkviews self install|uninstall|status`。壳只做一件事：
-用当前解释器跑 cli.py，参数原样带过去。
+用当前解释器跑 modules/cli/__main__.py，参数原样带过去。
 
 Windows 壳是 .cmd，落在 %LOCALAPPDATA%\\eInkViews\\bin 并追加进用户 PATH；
 Linux 壳是 #!/bin/sh，落在 ~/.local/bin（默认已在 PATH，不在就只报不写 profile）。
@@ -23,7 +23,7 @@ def entry_path():
 
 def _cli_path():
     from modules.cli import context
-    return Path(context.PROJECT_ROOT) / 'cli.py'
+    return Path(context.PROJECT_ROOT) / 'modules' / 'cli' / '__main__.py'
 
 
 def _body():

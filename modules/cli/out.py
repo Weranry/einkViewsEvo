@@ -1,7 +1,7 @@
 """CLI 的输出规范：竖排键值、四档状态词、密钥遮罩。
 
 所有命令只走这一个出口，颜色只在真终端里出现（管道 / `NO_COLOR` / dumb 终端自动退化），
-这样 `cli.py status | grep version` 拿到的是干净文本，不会被 ANSI 序列搅乱。
+这样 `einkviews status | grep version` 拿到的是干净文本，不会被 ANSI 序列搅乱。
 """
 import os
 import sys
